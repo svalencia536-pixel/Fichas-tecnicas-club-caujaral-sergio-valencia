@@ -1714,14 +1714,14 @@
         </div>
         <div class="campo">
           <label for="porcCost">Porciones que salen</label>
-          <input id="porcCost" type="number" step="1" min="1" value="1">
+          <input id="porcCost" type="number" step="any" min="0" value="1">
         </div>
         <!-- Cuántos se van a producir. Es lo contrario de las porciones: ese
              campo divide el costo de la receta, este lo multiplica. Con los dos
              el aplicativo sabe cuántas veces hay que hacer la receta. -->
         <div class="campo">
           <label for="prodCost">Platos a producir</label>
-          <input id="prodCost" type="number" step="1" min="1" value="1">
+          <input id="prodCost" type="number" step="any" min="0" value="1">
         </div>
         <div class="campo">
           <label for="impCost">Impuesto %</label>
@@ -4217,19 +4217,35 @@
         ? '<b class="gr">' + fmt(enG, enG < 10 ? 1 : 0) + ' g</b>' +
           (nativo ? ' <span class="nativo">' + esc(nativo) + '</span>' : '')
         : (nativo || "—");
+      /* Se admiten decimales: media tanda de una salsa es 0,5 recetas, y eso
+         se produce de verdad. step="any" en vez de 1. */
       var d = document.createElement("div");
       d.className = "elegida";
       d.innerHTML =
         '<span class="nom">' + esc(r.n) + ' <span class="cod">' + esc(r.c) + '</span></span>' +
         '<span class="rot">Recetas</span>' +
-        '<input type="number" min="0" step="1" value="' + p.cant + '" aria-label="Cuántas recetas de ' + esc(r.n) + '">' +
+        '<input type="number" min="0" step="any" value="' + p.cant + '" aria-label="Cuántas recetas de ' + esc(r.n) + '">' +
         '<span class="rot">Debe dar</span>' +
         '<span class="um teorico">' + teorico + '</span>' +
         '<button class="quitar" type="button" aria-label="Quitar">&times;</button>';
+      /* Al escribir NO se vuelve a pintar la lista. Antes sí, y eso destruía
+         la casilla en la que se estaba escribiendo: uno tecleaba el 1 de "12"
+         y el campo desaparecía antes de poder poner el 2. Ahora se actualiza
+         en el sitio solo lo que cambia —cuánto debe dar— y se recalculan los
+         resultados de abajo. */
       d.querySelector("input").addEventListener("input", function(){
         var v = Number(this.value);
         p.cant = (isFinite(v) && v >= 0) ? v : 0;
-        pintarProduccion(); calcularProduccion();
+        var g = rendimientoEnGramos(r, p.cant);
+        var nat = r.rd > 0 ? fmt(r.rd * p.cant, (r.rd * p.cant) % 1 ? 2 : 0) + " " + (r.um||"") : null;
+        var cel = d.querySelector(".teorico");
+        if (cel){
+          cel.innerHTML = g
+            ? '<b class="gr">' + fmt(g, g < 10 ? 1 : 0) + ' g</b>' +
+              (nat ? ' <span class="nativo">' + esc(nat) + '</span>' : '')
+            : (nat || "—");
+        }
+        calcularProduccion();
       });
       d.querySelector(".quitar").addEventListener("click", function(){
         produccion.splice(idx,1); pintarProduccion(); calcularProduccion();
@@ -6089,13 +6105,14 @@
     /* Cuántas veces hay que hacer la receta: si rinde 4 porciones y se van a
        producir 40 platos, son 10 veces. Con rendimiento de 1 —que es el caso
        de casi todo el libro— el factor es el número de platos. */
-    var platos = Math.max(1, numDe("prodCost", 1));
-    var vueltas = platos / Math.max(1, c.porc);
-    var produciendo = platos > 1;
+    var platos = numDe("prodCost", 1);
+    if (!(platos > 0)) platos = 1;
+    var vueltas = platos / (c.porc > 0 ? c.porc : 1);
+    var produciendo = (platos !== 1);
 
     h += '<div class="tablawrap"><table><thead><tr>';
     h += '<th class="num c-idx">N.º</th><th>Insumo</th><th class="num">Cantidad</th><th class="c-um">Unidad</th>';
-    if (produciendo) h += '<th class="num alistar">Para ' + fmt(platos,0) + '</th>';
+    if (produciendo) h += '<th class="num alistar">Para ' + fmt(platos, platos % 1 ? 2 : 0) + '</th>';
     h += '<th class="num">Valor</th><th class="num">% part.</th>';
     h += '</tr></thead><tbody>';
 
@@ -6140,7 +6157,7 @@
     /* Lo que de verdad se va a gastar hoy. El costo por porción sirve para
        fijar el precio; este sirve para pedir la plata y los insumos. */
     if (produciendo){
-      h += filaDato("Producir " + fmt(platos,0) + " platos", pesos(c.total * platos), "fuerte azul");
+      h += filaDato("Producir " + fmt(platos, platos % 1 ? 2 : 0) + (platos === 1 ? " plato" : " platos"), pesos(c.total * platos), "fuerte azul");
       if (c.porc > 1){
         h += '<p class="nota" style="margin:8px 0 0">Son <b>' + fmt(vueltas, vueltas % 1 ? 2 : 0) +
              '</b> veces la receta, porque cada una rinde ' + fmt(c.porc,0) + ' porciones.</p>';
