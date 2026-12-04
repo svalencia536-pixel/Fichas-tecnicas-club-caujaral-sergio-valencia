@@ -1739,6 +1739,7 @@
         <div class="acciones" style="padding-bottom:5px">
           <button class="bot" type="button" id="imprimirCost">Imprimir</button>
           <button class="bot principal" type="button" id="pdfCost">Compartir PDF</button>
+          <button class="bot" type="button" id="htmlCost">Descargar HTML</button>
         </div>
       </div>
       <p class="aviso-imp" id="avisoImpCost" hidden>
@@ -6345,6 +6346,342 @@
     });
   }
 
+  /* ---------- El costeo como hoja HTML editable ----------
+     El PDF sirve para firmar y archivar. Este archivo sirve para otra cosa:
+     se abre en cualquier celular sin el aplicativo y SE PUEDE SEGUIR
+     TRABAJANDO — cambiar gramajes, agregar insumos, mover el % meta — y
+     volver a guardarse. Es la hoja que uno le manda al chef para cuadrar un
+     menú de evento entre los dos.
+
+     Va autocontenido: logo, estilos y datos viajan adentro, así que funciona
+     sin internet y sin este aplicativo. */
+  function datosParaExportar(){
+    var u = ultimoCost;
+    if (!u) return null;
+    var platos = Math.max(1, numDe("prodCost", 1));
+    return {
+      nombre: u.r.n,
+      codigo: u.r.c === "NUEVO" ? "" : u.r.c,
+      categoria: u.r.cat || "",
+      prot: u.c.prot,
+      porc: u.c.porc,
+      acomp: u.c.ac,
+      platos: platos,
+      imp: u.imp,
+      meta: u.meta,
+      pv: u.pv,
+      dom: u.dom,
+      com: u.com,
+      lineas: u.r.i.map(function(x){
+        return { n:x[0], um:x[1], cant:x[2], cu:(x[3] || 0) };
+      })
+    };
+  }
+
+  function htmlDelCosteo(){
+    var d = datosParaExportar();
+    if (!d){ avisar("Primero escoge un plato"); return null; }
+    var lg = logoDeLaPagina() || "";
+    var hoy = new Date().toLocaleDateString("es-CO",
+      { weekday:"long", day:"2-digit", month:"long", year:"numeric" });
+
+    /* Los datos van como JSON dentro de la página: la hoja se recalcula sola
+       a partir de ellos, igual que hace el aplicativo con el libro. */
+    var semilla = JSON.stringify(d).replace(/</g, "\\u003c");
+
+    var h = "";
+    h += '<!doctype html><html lang="es"><head><meta charset="utf-8">';
+    h += '<meta name="viewport" content="width=device-width,initial-scale=1">';
+    h += '<title>Costeo · ' + esc(d.nombre) + '</title>';
+    h += '<style>' + estilosExporta() + '</style></head><body>';
+
+    h += '<div class="hoja">';
+    h += '<header class="cab">';
+    if (lg) h += '<img src="' + lg + '" alt="">';
+    h += '<div><div class="club">Club Lagos de Caujaral</div>';
+    h += '<h1 id="elNombre">' + esc(d.nombre) + '</h1></div>';
+    h += '<div class="der">' + esc(d.codigo || "Plato nuevo") + '<br>' + hoy + '</div>';
+    h += '</header>';
+
+    h += '<section class="panel"><h2>Parámetros</h2><div class="params">';
+    h += campoExporta("pProt", "Protección %", d.prot, "1");
+    h += campoExporta("pPorc", "Porciones que salen", d.porc, "1");
+    h += campoExporta("pPlatos", "Platos a producir", d.platos, "1");
+    h += campoExporta("pMeta", "% de costo meta", d.meta, "0.5");
+    h += campoExporta("pImp", "Impuesto %", d.imp, "1");
+    h += campoExporta("pAcomp", "Acompañamiento $", d.acomp, "100");
+    h += '</div></section>';
+
+    h += '<section class="panel"><h2>Insumos</h2>';
+    h += '<div class="tablawrap"><table id="tabla"><thead><tr>';
+    h += '<th>Insumo</th><th class="num">Cantidad</th><th>Unidad</th>';
+    h += '<th class="num">Costo unit.</th><th class="num">Valor</th>';
+    h += '<th class="num alistar">Para <span id="nPlatos">' + d.platos + '</span></th>';
+    h += '<th class="num">% part.</th><th></th>';
+    h += '</tr></thead><tbody id="cuerpo"></tbody>';
+    h += '<tfoot><tr><td colspan="4">Total materia prima</td>';
+    h += '<td class="num" id="fMP"></td><td class="num alistar" id="fMPp"></td>';
+    h += '<td class="num">100 %</td><td></td></tr></tfoot></table></div>';
+    h += '<div class="agregar">';
+    h += '<input id="aName" placeholder="Nombre del insumo">';
+    h += '<input id="aQty" type="number" step="0.001" placeholder="Cant.">';
+    h += '<input id="aUnit" placeholder="UND" value="UND">';
+    h += '<input id="aUc" type="number" step="1" placeholder="Costo unit.">';
+    h += '<button id="bAdd">+ Agregar</button></div>';
+    h += '</section>';
+
+    h += '<section class="panel"><h2>Lo que cuesta</h2><table class="resumen">';
+    h += '<tr><td>Total materia prima</td><td class="num" id="sMP"></td></tr>';
+    h += '<tr><td>Protección <span id="sProtPct"></span> %</td><td class="num" id="sProt"></td></tr>';
+    h += '<tr><td>Acompañamiento</td><td class="num" id="sAcomp"></td></tr>';
+    h += '<tr class="fuerte"><td>Costo por porción</td><td class="num" id="sCosto"></td></tr>';
+    h += '</table>';
+    h += '<div class="total" id="cajaProd"><span>Producir <b id="sPlatos"></b> platos</span>';
+    h += '<b id="sTotalProd"></b></div>';
+    h += '</section>';
+
+    h += '<section class="panel"><h2>El precio</h2><table class="resumen">';
+    h += '<tr><td>Precio sin impuesto</td><td class="num" id="sNeto"></td></tr>';
+    h += '<tr class="fuerte"><td>Precio sugerido</td><td class="num azul" id="sSug"></td></tr>';
+    h += '<tr><td>Precio que se va a poner</td><td class="num">';
+    h += '<input id="pReal" type="number" step="1000" value="' + (d.pv || "") + '"></td></tr>';
+    h += '</table><div id="veredicto"></div></section>';
+
+    h += '<div class="tools">';
+    h += '<button id="bGuardar">💾 Guardar esta versión</button>';
+    h += '<button id="bCsv">Descargar CSV</button>';
+    h += '<button id="bPrint">Imprimir / PDF</button>';
+    h += '<button id="bReset">Restablecer</button>';
+    h += '</div>';
+
+    h += '<footer class="pie">';
+    h += 'Aplicación web de control de gestión gastronómica para el <b>Club Lagos de Caujaral</b><br>';
+    h += 'Desarrollada por <b>Sergio Valencia</b> · Controller financiero, control de gestión en alimentos y bebidas';
+    h += '</footer>';
+    h += '</div>';
+    h += '<div class="aviso" id="aviso"></div>';
+    h += '<script>var SEMILLA = ' + semilla + ';\n' + guionExporta() + '<\/script>';
+    h += '</body></html>';
+    return h;
+  }
+
+  function campoExporta(id, rot, val, paso){
+    return '<label><span>' + rot + '</span>' +
+           '<input id="' + id + '" type="number" step="' + paso + '" value="' + val + '"></label>';
+  }
+
+  function estilosExporta(){
+    return [
+      "*{box-sizing:border-box}",
+      "body{margin:0;padding:20px 14px;background:#f4f4f3;color:#252423;",
+      "font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}",
+      ".hoja{max-width:900px;margin:0 auto}",
+      ".cab{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #e1dfdd;",
+      "border-radius:12px;padding:16px 18px;border-bottom:3px solid #0a71b7}",
+      ".cab img{width:38px;height:38px;object-fit:contain}",
+      ".club{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#0a71b7}",
+      ".cab h1{font-size:20px;margin:2px 0 0}",
+      ".cab .der{margin-left:auto;text-align:right;font-size:11.5px;color:#605e5c}",
+      ".panel{background:#fff;border:1px solid #e1dfdd;border-radius:12px;padding:16px 18px;margin-top:14px}",
+      "h2{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#605e5c;margin:0 0 12px;font-weight:700}",
+      ".params{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}",
+      "label{display:flex;flex-direction:column;gap:4px}",
+      "label span{font-size:11px;color:#605e5c}",
+      "input{padding:7px 9px;border:1px solid #e1dfdd;border-radius:7px;font:inherit;font-size:14px;width:100%}",
+      "input[type=number]{text-align:right;font-variant-numeric:tabular-nums}",
+      ".tablawrap{overflow-x:auto}",
+      "table{width:100%;border-collapse:collapse;font-size:14px}",
+      "th{text-align:left;font-size:10px;letter-spacing:.05em;text-transform:uppercase;",
+      "color:#0a71b7;background:#deefff;padding:7px 8px;white-space:nowrap}",
+      "td{padding:6px 8px;border-bottom:1px solid #f0efec}",
+      ".num{text-align:right;font-variant-numeric:tabular-nums}",
+      "th.alistar,td.alistar{background:#fff8e5;font-weight:700}",
+      "tfoot td{font-weight:700;border-top:1px solid #e1dfdd;border-bottom:0}",
+      "table.resumen td{border-bottom:1px solid #f0efec}",
+      "table.resumen tr.fuerte td{font-weight:700;font-size:16px;border-top:1px solid #e1dfdd;border-bottom:0}",
+      ".azul{color:#0a71b7}",
+      ".total{background:#eaf4ff;border-left:3px solid #0a71b7;border-radius:0 8px 8px 0;",
+      "padding:11px 14px;margin-top:10px;display:flex;justify-content:space-between;align-items:center}",
+      ".total b{font-size:19px;color:#0a4a7c}",
+      ".agregar{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}",
+      ".agregar input{width:auto;flex:1 1 120px}",
+      "button{padding:8px 13px;border:1px solid #e1dfdd;background:#faf9f8;border-radius:8px;",
+      "font:inherit;font-size:13px;cursor:pointer}",
+      "button:hover{border-color:#0a71b7}",
+      ".tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}",
+      ".quitar{border:0;background:none;color:#8a8886;font-size:16px;cursor:pointer;padding:0 4px}",
+      ".quitar:hover{color:#c62828}",
+      ".nota{font-size:12px;color:#605e5c;margin:10px 0 0}",
+      ".verde{color:#179160}.roja{color:#c62828}",
+      ".pie{margin-top:20px;font-size:11px;color:#8a8886;text-align:center;line-height:1.7}",
+      ".aviso{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:#252423;",
+      "color:#fff;padding:9px 16px;border-radius:9px;font-size:13px;opacity:0;transition:opacity .2s}",
+      ".aviso.ver{opacity:1}",
+      "@media print{body{background:#fff;padding:0}.panel,.cab{border:0;box-shadow:none}",
+      ".tools,.agregar,.quitar,.aviso{display:none!important}}"
+    ].join("");
+  }
+
+  /* El guion que viaja dentro de la hoja descargada. Es el que la vuelve
+     editable: recalcula todo a partir de SEMILLA y permite seguir trabajando
+     sin el aplicativo. Va como texto porque se escribe dentro de otro HTML. */
+  function guionExporta(){
+    return [
+      "var D = JSON.parse(JSON.stringify(SEMILLA));",
+      "var ORIG = JSON.parse(JSON.stringify(SEMILLA));",
+      "function $(i){ return document.getElementById(i); }",
+      "function num(i,d){ var v = Number($(i).value); return isFinite(v) && v >= 0 ? v : d; }",
+      "function pesos(v){ return '$ ' + Math.round(v||0).toLocaleString('es-CO'); }",
+      "function fmt(v,d){ return (v||0).toLocaleString('es-CO',{minimumFractionDigits:d,maximumFractionDigits:d}); }",
+      "function avisar(t){ var a=$('aviso'); a.textContent=t; a.classList.add('ver');",
+      "  clearTimeout(a.__t); a.__t=setTimeout(function(){ a.classList.remove('ver'); },2200); }",
+
+      "function leer(){",
+      "  D.prot = num('pProt',10); D.porc = num('pPorc',1) || 1;",
+      "  D.platos = num('pPlatos',1) || 1; D.meta = num('pMeta',45) || 45;",
+      "  D.imp = num('pImp',8); D.acomp = num('pAcomp',0);",
+      "  D.pv = num('pReal',0);",
+      "}",
+
+      "function pintar(){",
+      "  var mp = 0;",
+      "  D.lineas.forEach(function(x){ mp += x.cant * x.cu; });",
+      "  var vueltas = D.platos / (D.porc > 0 ? D.porc : 1);",
+      "  var prod = D.platos !== 1;",
+      "  var cuerpo = '';",
+      "  D.lineas.forEach(function(x, i){",
+      "    var v = x.cant * x.cu;",
+      "    var p = mp > 0 ? v / mp * 100 : 0;",
+      "    cuerpo += '<tr><td>' + x.n + '</td>';",
+      "    cuerpo += '<td class=\"num\"><input data-c=\"' + i + '\" type=\"number\" step=\"any\" min=\"0\" value=\"' + x.cant + '\"></td>';",
+      "    cuerpo += '<td>' + x.um + '</td>';",
+      "    cuerpo += '<td class=\"num\"><input data-u=\"' + i + '\" type=\"number\" step=\"any\" min=\"0\" value=\"' + x.cu + '\"></td>';",
+      "    cuerpo += '<td class=\"num\">' + pesos(v) + '</td>';",
+      "    cuerpo += '<td class=\"num alistar\">' + fmt(x.cant * vueltas, (x.cant*vueltas) % 1 ? 3 : 2) + '</td>';",
+      "    cuerpo += '<td class=\"num\">' + fmt(p,1) + ' %</td>';",
+      "    cuerpo += '<td><button class=\"quitar\" data-q=\"' + i + '\">&times;</button></td></tr>';",
+      "  });",
+      "  $('cuerpo').innerHTML = cuerpo;",
+      "  $('fMP').textContent = pesos(mp);",
+      "  $('fMPp').textContent = pesos(mp * vueltas);",
+      "  $('nPlatos').textContent = fmt(D.platos, D.platos % 1 ? 2 : 0);",
+
+      "  var vprot = mp * D.prot / 100;",
+      "  var costo = (mp + vprot + D.acomp) / (D.porc > 0 ? D.porc : 1);",
+      "  $('sMP').textContent = pesos(mp);",
+      "  $('sProtPct').textContent = fmt(D.prot,0);",
+      "  $('sProt').textContent = pesos(vprot);",
+      "  $('sAcomp').textContent = pesos(D.acomp);",
+      "  $('sCosto').textContent = pesos(costo);",
+      "  $('sPlatos').textContent = fmt(D.platos, D.platos % 1 ? 2 : 0);",
+      "  $('sTotalProd').textContent = pesos(costo * D.platos);",
+      "  $('cajaProd').style.display = prod ? 'flex' : 'none';",
+
+      "  var neto = D.meta > 0 ? costo / (D.meta/100) : 0;",
+      "  $('sNeto').textContent = pesos(neto);",
+      "  $('sSug').textContent = pesos(neto * (1 + D.imp/100));",
+
+      "  var v = $('veredicto');",
+      "  if (!(D.pv > 0)){ v.innerHTML = '<p class=\"nota\">Escribe el precio para ver en qué queda.</p>'; }",
+      "  else {",
+      "    var nr = D.pv / (1 + D.imp/100);",
+      "    var pct = nr > 0 ? costo / nr * 100 : 0;",
+      "    var util = nr - costo;",
+      "    var dif = pct - D.meta;",
+      "    var bien = Math.abs(dif) <= 1;",
+      "    var cls = bien || dif < 0 ? 'verde' : 'roja';",
+      "    v.innerHTML = '<p class=\"nota\">Costo real <b class=\"' + cls + '\">' + fmt(pct,1) +",
+      "      ' %</b> · Utilidad bruta <b>' + pesos(util) + '</b> · Margen <b>' +",
+      "      fmt(nr > 0 ? util/nr*100 : 0, 0) + ' %</b><br>' +",
+      "      (bien ? 'Queda en la meta.' : 'Queda ' + fmt(Math.abs(dif),1) + ' puntos ' +",
+      "      (dif > 0 ? 'por encima' : 'por debajo') + ' de la meta de ' + fmt(D.meta,1) + ' %.') + '</p>';",
+      "  }",
+      "  conectar();",
+      "}",
+
+      "function conectar(){",
+      "  [].forEach.call(document.querySelectorAll('[data-c]'), function(e){",
+      "    e.oninput = function(){ var i=+e.getAttribute('data-c'); var n=Number(e.value);",
+      "      D.lineas[i].cant = isFinite(n) && n >= 0 ? n : 0; recalcular(e); };",
+      "  });",
+      "  [].forEach.call(document.querySelectorAll('[data-u]'), function(e){",
+      "    e.oninput = function(){ var i=+e.getAttribute('data-u'); var n=Number(e.value);",
+      "      D.lineas[i].cu = isFinite(n) && n >= 0 ? n : 0; recalcular(e); };",
+      "  });",
+      "  [].forEach.call(document.querySelectorAll('[data-q]'), function(e){",
+      "    e.onclick = function(){ D.lineas.splice(+e.getAttribute('data-q'),1); pintar(); };",
+      "  });",
+      "}",
+
+      "/* Se repinta todo salvo la casilla en la que se está escribiendo: si se",
+      "   recreara, el campo desaparecería a media cifra y no se podría teclear",
+      "   un número de dos dígitos. */",
+      "function recalcular(dejarQuieto){",
+      "  var id = dejarQuieto ? (dejarQuieto.getAttribute('data-c') ? 'c' : 'u') +",
+      "           (dejarQuieto.getAttribute('data-c') || dejarQuieto.getAttribute('data-u')) : null;",
+      "  var pos = dejarQuieto ? dejarQuieto.selectionStart : null;",
+      "  pintar();",
+      "  if (id){",
+      "    var sel = id.charAt(0) === 'c' ? '[data-c=\"' + id.slice(1) + '\"]' : '[data-u=\"' + id.slice(1) + '\"]';",
+      "    var e = document.querySelector(sel);",
+      "    if (e){ e.focus(); try { e.setSelectionRange(pos,pos); } catch(err){} }",
+      "  }",
+      "}",
+
+      "['pProt','pPorc','pPlatos','pMeta','pImp','pAcomp','pReal'].forEach(function(id){",
+      "  $(id).addEventListener('input', function(){ leer(); pintar(); $(id).focus(); });",
+      "});",
+
+      "$('bAdd').onclick = function(){",
+      "  var n = $('aName').value.trim();",
+      "  if (!n){ avisar('Escribe el nombre del insumo'); return; }",
+      "  D.lineas.push({ n:n, um:$('aUnit').value.trim() || 'UND',",
+      "    cant:Number($('aQty').value) || 0, cu:Number($('aUc').value) || 0 });",
+      "  $('aName').value=''; $('aQty').value=''; $('aUc').value='';",
+      "  pintar(); avisar('Insumo agregado');",
+      "};",
+
+      "$('bReset').onclick = function(){",
+      "  D = JSON.parse(JSON.stringify(ORIG));",
+      "  $('pProt').value=D.prot; $('pPorc').value=D.porc; $('pPlatos').value=D.platos;",
+      "  $('pMeta').value=D.meta; $('pImp').value=D.imp; $('pAcomp').value=D.acomp;",
+      "  $('pReal').value=D.pv || '';",
+      "  pintar(); avisar('Se volvió a los valores originales');",
+      "};",
+
+      "$('bPrint').onclick = function(){ window.print(); };",
+
+      "$('bCsv').onclick = function(){",
+      "  var f = ['Insumo;Cantidad;Unidad;Costo unitario;Valor'];",
+      "  D.lineas.forEach(function(x){",
+      "    f.push([x.n, x.cant, x.um, x.cu, x.cant*x.cu].join(';'));",
+      "  });",
+      "  bajar(f.join('\\n'), 'text/csv', 'Costeo ' + D.nombre + '.csv');",
+      "};",
+
+      "/* Guardar esta versión: vuelve a escribir la misma página con los valores",
+      "   que haya en pantalla, así la próxima vez se abre donde uno la dejó. */",
+      "$('bGuardar').onclick = function(){",
+      "  leer();",
+      "  var doc = document.documentElement.cloneNode(true);",
+      "  var s = doc.querySelector('script');",
+      "  if (s) s.textContent = s.textContent.replace(/^var SEMILLA = .*?;\\n/, 'var SEMILLA = ' + JSON.stringify(D) + ';\\n');",
+      "  bajar('<!doctype html>' + doc.outerHTML, 'text/html', 'Costeo ' + D.nombre + '.html');",
+      "  avisar('Versión guardada');",
+      "};",
+
+      "function bajar(txt, tipo, nombre){",
+      "  var b = new Blob([txt], { type: tipo + ';charset=utf-8' });",
+      "  var u = URL.createObjectURL(b);",
+      "  var a = document.createElement('a');",
+      "  a.href = u; a.download = nombre; document.body.appendChild(a); a.click();",
+      "  setTimeout(function(){ URL.revokeObjectURL(u); a.remove(); }, 400);",
+      "}",
+
+      "leer(); pintar();"
+    ].join("\n");
+  }
+
   /* --- La hoja de costeo en PDF: el mismo orden de la pantalla --- */
   function pdfDelCosteo(){
     var u = ultimoCost;
@@ -6471,6 +6808,12 @@
     return doc;
   }
 
+  $("htmlCost").addEventListener("click", function(){
+    var h = htmlDelCosteo(); if (!h) return;
+    var blob = new Blob([h], { type:"text/html;charset=utf-8" });
+    var nombre = "Costeo " + (ultimoCost ? ultimoCost.r.n : "") + " " + hoyTexto() + ".html";
+    descargarPdf(blob, nombre, "Costeo rápido");
+  });
   $("pdfCost").addEventListener("click", function(){
     var doc = pdfDelCosteo(); if (!doc) return;
     compartirPdf(doc.output("blob"), "Costeo " + recCost.n + " " + hoyTexto() + ".pdf", "Costeo rápido");
