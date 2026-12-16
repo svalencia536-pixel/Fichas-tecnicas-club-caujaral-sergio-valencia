@@ -2969,19 +2969,20 @@
       } else {
         html += esc(art);
       }
-      if (etMerma) html += '<span class="marcamerma">' + esc(etMerma) + '</span>';
-      html += '</td>';
-      /* La cuenta de la merma en su propia columna, igual que en la hoja
-         impresa: el porcentaje, el bruto y el neto. En pantalla angosta la
-         columna se esconde y queda la marca naranja pegada al nombre, que es
-         lo único que cabe. */
-      html += '<td class="num c-merma">';
+      /* La cuenta de la merma se arma una sola vez y se pinta en dos sitios:
+         en su propia columna cuando la pantalla es ancha —igual que la hoja
+         impresa— y pegada al nombre en el celular, donde la columna no cabe.
+         En el celular se muestra la cuenta completa, no solo el porcentaje:
+         es justo donde el cocinero necesita entender de dónde sale el peso. */
+      var cuenta = "";
       if (etMerma && g !== null){
-        var brutoPant = x[4] * f;
-        html += '<span class="cuentamerma">' + esc(etMerma.replace("M ", "")) + ' · ' +
-                fmtNeto(brutoPant) + ' → ' + fmtNeto(g) + ' g</span>';
+        cuenta = etMerma.replace("M ", "") + " · " + fmtNeto(x[4] * f) + " → " + fmtNeto(g) + " g";
       }
+      if (cuenta) html += '<span class="marcamerma">' + esc(cuenta) + '</span>';
+      else if (etMerma) html += '<span class="marcamerma">' + esc(etMerma) + '</span>';
       html += '</td>';
+      html += '<td class="num c-merma">' +
+              (cuenta ? '<span class="cuentamerma">' + esc(cuenta) + '</span>' : '') + '</td>';
       html += '<td class="num">' + fmt(cant, cant < 1 ? 3 : 2) +
               '<span class="um um-inline">' + esc(um) + '</span></td>';
       html += '<td class="c-um"><span class="um">' + esc(um) + '</span></td>';
