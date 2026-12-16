@@ -429,13 +429,18 @@
     border:1px solid var(--accent);color:var(--accent);border-radius:3px;
     padding:0 4px;margin-left:6px;vertical-align:1px;
   }
-  /* La merma del artículo, al lado del nombre. Mismo formato que SUBRECETA
-     pero en naranja, para que no se confundan de un vistazo. */
+  /* La merma tiene columna propia con la cuenta completa. La marca pegada al
+     nombre es el repuesto para pantalla angosta, donde esa columna no cabe:
+     así en el celular no se pierde el dato, aunque sea sin la cuenta. */
   .marcamerma{
-    display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.07em;
+    display:none;font-family:var(--mono);font-size:9.5px;letter-spacing:.07em;
     border:1px solid #C55A11;color:#C55A11;border-radius:3px;
     padding:0 4px;margin-left:6px;vertical-align:1px;
   }
+  .cuentamerma{
+    font-family:var(--mono);font-size:11.5px;color:#C55A11;white-space:nowrap;
+  }
+  th.c-merma{white-space:nowrap}
   tfoot td{
     padding:11px 14px;border-top:1px solid var(--line);font-size:13px;
     background:var(--surface-2);font-weight:600;
@@ -452,6 +457,9 @@
   @media (max-width:660px){
     table{min-width:0}
     th.c-idx,td.idx,th.c-um,td.c-um,th.c-cu,td.c-cu,th.c-part,td.c-part{display:none}
+    /* La cuenta de la merma no cabe: se cambia por la marca junto al nombre */
+    th.c-merma,td.c-merma{display:none}
+    .marcamerma{display:inline-block}
     /* En el listado de usos lo que importa es el gramaje: si se deja también
        la cantidad cruda, la columna de gramos se va fuera de la pantalla. */
     .usos th.c-cant,.usos td.c-cant{display:none}
@@ -671,6 +679,8 @@
   :root.movil th.c-um,:root.movil td.c-um,
   :root.movil th.c-cu,:root.movil td.c-cu{display:none}
   :root.movil th.c-part,:root.movil td.c-part{display:none}
+  :root.movil th.c-merma,:root.movil td.c-merma{display:none}
+  :root.movil .marcamerma{display:inline-block}
   :root.movil .usos th.c-cant,:root.movil .usos td.c-cant{display:none}
   :root.movil .um-inline{display:inline;margin-left:5px}
   :root.movil .dosup{grid-template-columns:1fr}
@@ -2926,7 +2936,9 @@
     html += '<div class="titulo"><h2>Ingredientes</h2><em>' + r.i.length + ' líneas</em></div>';
     html += '<div class="tablawrap"><table>';
     html += '<thead><tr>';
-    html += '<th class="c-idx"></th><th>Ingrediente</th><th class="num">Cantidad</th><th class="c-um">Unidad</th><th class="num">Neto g / ml</th>';
+    html += '<th class="c-idx"></th><th>Ingrediente</th>' +
+            '<th class="num c-merma">Merma máxima</th>' +
+            '<th class="num">Cantidad</th><th class="c-um">Unidad</th><th class="num">Neto gramos / ml</th>';
     var verPart = estado.costos && estado.part;
     if (estado.costos) html += '<th class="num c-cu">Costo und</th><th class="num">Costo línea</th>';
     if (verPart) html += '<th class="num c-part">% part.</th>';
@@ -2958,6 +2970,17 @@
         html += esc(art);
       }
       if (etMerma) html += '<span class="marcamerma">' + esc(etMerma) + '</span>';
+      html += '</td>';
+      /* La cuenta de la merma en su propia columna, igual que en la hoja
+         impresa: el porcentaje, el bruto y el neto. En pantalla angosta la
+         columna se esconde y queda la marca naranja pegada al nombre, que es
+         lo único que cabe. */
+      html += '<td class="num c-merma">';
+      if (etMerma && g !== null){
+        var brutoPant = x[4] * f;
+        html += '<span class="cuentamerma">' + esc(etMerma.replace("M ", "")) + ' · ' +
+                fmtNeto(brutoPant) + ' → ' + fmtNeto(g) + ' g</span>';
+      }
       html += '</td>';
       html += '<td class="num">' + fmt(cant, cant < 1 ? 3 : 2) +
               '<span class="um um-inline">' + esc(um) + '</span></td>';
@@ -2991,6 +3014,7 @@
     for (var k = r.i.length; k < totalFilas; k++){
       html += '<tr class="relleno">';
       html += '<td class="idx">' + (k+1) + '</td><td class="art"></td>';
+      html += '<td class="num c-merma"></td>';
       html += '<td class="num"></td><td class="c-um"></td><td class="num"></td>';
       if (estado.costos) html += '<td class="num c-cu"></td><td class="num"></td>';
       if (verPart) html += '<td class="num c-part"></td>';
@@ -3003,11 +3027,11 @@
       // queda siempre en la última celda tanto en escritorio como en celular
       var prot = totalCosto * 0.1;
       html += '<tfoot>';
-      html += '<tr><td colspan="6">Costo de ingredientes</td><td class="num">' + pesos(totalCosto) +
+      html += '<tr><td colspan="7">Costo de ingredientes</td><td class="num">' + pesos(totalCosto) +
               '</td>' + (verPart ? '<td class="num c-part">100 %</td>' : '') + '</tr>';
-      html += '<tr><td colspan="6">Protección 10 %</td><td class="num">' + pesos(prot) +
+      html += '<tr><td colspan="7">Protección 10 %</td><td class="num">' + pesos(prot) +
               '</td>' + (verPart ? '<td class="num c-part"></td>' : '') + '</tr>';
-      html += '<tr><td colspan="6">Costo total protegido</td><td class="num">' + pesos(totalCosto + prot) +
+      html += '<tr><td colspan="7">Costo total protegido</td><td class="num">' + pesos(totalCosto + prot) +
               '</td>' + (verPart ? '<td class="num c-part"></td>' : '') + '</tr>';
       html += '</tfoot>';
     }
