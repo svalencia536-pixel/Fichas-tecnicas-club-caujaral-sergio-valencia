@@ -429,6 +429,13 @@
     border:1px solid var(--accent);color:var(--accent);border-radius:3px;
     padding:0 4px;margin-left:6px;vertical-align:1px;
   }
+  /* La merma del artículo, al lado del nombre. Mismo formato que SUBRECETA
+     pero en naranja, para que no se confundan de un vistazo. */
+  .marcamerma{
+    display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.07em;
+    border:1px solid #C55A11;color:#C55A11;border-radius:3px;
+    padding:0 4px;margin-left:6px;vertical-align:1px;
+  }
   tfoot td{
     padding:11px 14px;border-top:1px solid var(--line);font-size:13px;
     background:var(--surface-2);font-weight:600;
@@ -768,6 +775,10 @@
   .ejemplo-sub{
     font-family:var(--mono);font-size:9.5px;letter-spacing:.07em;
     border:1px solid var(--accent);color:var(--accent);border-radius:3px;padding:0 4px;
+  }
+  .ejemplo-merma{
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.07em;
+    border:1px solid #C55A11;color:#C55A11;border-radius:3px;padding:0 4px;
   }
 
   .guia-pie{
@@ -1321,6 +1332,7 @@
     td.idx{font-size:7pt}
     tfoot td{padding:3px 6px;font-size:8.5pt}
     .marcasub{font-size:6pt;padding:0 2px}
+    .marcamerma{font-size:6pt;padding:0 2px}
     .um{font-size:7pt}
     .nota{font-size:6.5pt;margin-top:4px}
     .prosa{padding:7px 10px;border-radius:6px}
@@ -2014,7 +2026,7 @@
             ejemplo: 45 ml de tequila, aunque el sistema lo escriba como 0,045 de botella.
           </p>
           <p class="guia-ojo">
-            Esa columna dice <b>Gramos / ml</b> porque sirve para las dos cosas:
+            Esa columna dice <b>Neto g / ml</b> porque sirve para las dos cosas:
             <b>lo que se pesa va en gramos</b> —carnes, verduras, quesos— y
             <b>lo que se mide va en mililitros</b> —licores, jugos, aceites, cremas—.
             El número es el mismo que necesitas, ya sea en la balanza o en el jigger.
@@ -2022,6 +2034,21 @@
           <p class="guia-ojo">
             Si un renglón dice <b>sin equivalencia</b>, ese ingrediente se cuenta por unidad
             —huevos, deditos de queso, porciones— y va la cantidad tal cual está escrita.
+          </p>
+        </li>
+
+        <li>
+          <h3>Ingredientes que merman</h3>
+          <p>
+            Hay artículos que pierden peso al limpiarlos: la cebolla que se pela, el apio que
+            se despunta, el lomo que se limpia. Esos traen al lado una marca naranja como
+            <b class="ejemplo-merma">M 15%</b>, que sale del propio nombre del artículo.
+          </p>
+          <p class="guia-ojo">
+            <b>La columna de la derecha ya tiene la merma descontada.</b> Ese es el peso
+            <b>neto</b>, el que de verdad va al plato, y es el que debes pesar después de
+            limpiar. La columna <b>Cantidad</b> es el peso <b>bruto</b>: lo que se saca de
+            la bodega y lo que se descarga en Zeus. No las mezcles.
           </p>
         </li>
 
@@ -2551,8 +2578,52 @@
   function pesos(n){
     return "$ " + Math.round(n).toLocaleString("es-CO");
   }
+  /* ---------------- merma ----------------
+     En Zeus la merma viaja en el NOMBRE del artículo, con la forma "(M 15%)".
+     La cantidad de la fórmula es el peso BRUTO —lo que se descarga del
+     inventario— y la cocina necesita el peso NETO, que es lo que llega al
+     plato. Por eso la columna de gramos muestra el neto y la de cantidad
+     sigue mostrando el bruto tal como está en Zeus.
+
+     Cómo se reparte: el costo NO se toca, porque el precio del artículo ya es
+     el del bruto comprado. Tampoco se toca lo que se pide al almacén en el
+     módulo de Producción, que por definición se descarga en bruto. */
+  var METODO_MERMA = "sobre_neto";   // "sobre_neto": neto = bruto / (1 + merma)
+                                     // "sobre_bruto": neto = bruto * (1 - merma)
+  var RE_MERMA = /\(\s*M\s*(\d+(?:[.,]\d+)?)\s*%\s*\)/i;
+
+  function mermaDe(nombre){
+    var m = RE_MERMA.exec(String(nombre || ""));
+    if (!m) return 0;
+    var v = parseFloat(m[1].replace(",", "."));
+    return (isFinite(v) && v > 0) ? v / 100 : 0;
+  }
+  // La etiqueta se arma con el número tal como está escrito, no con el
+  // porcentaje recalculado: "M 7,5%" debe salir igual que en el libro.
+  function etiquetaMerma(nombre){
+    if (!mermaDe(nombre)) return "";      // "(M 0%)" no se marca: no merma nada
+    var m = RE_MERMA.exec(String(nombre || ""));
+    return m ? ("M " + m[1].replace(".", ",") + "%") : "";
+  }
+  function neto(bruto, nombre){
+    if (bruto === null || !isFinite(bruto)) return bruto;
+    var k = mermaDe(nombre);
+    if (!k) return bruto;
+    var v = (METODO_MERMA === "sobre_bruto") ? bruto * (1 - k) : bruto / (1 + k);
+    return Math.round(v * 10) / 10;
+  }
+  /* El neto se escribe redondo: en la balanza de la cocina nadie persigue una
+     décima de gramo. La única excepción es lo que pesa menos de 1 g —azafrán,
+     esencias—, donde redondear dejaría un "0" que no sirve de nada. */
+  function fmtNeto(g){
+    if (g === null || !isFinite(g)) return "—";
+    if (g > 0 && g < 1) return fmt(Math.round(g * 10) / 10, 1);
+    return fmt(Math.round(g), 0);
+  }
+
   function gramos(linea, factor){
-    return (linea.length > 4 && linea[4] !== null) ? linea[4] * factor : null;
+    if (!(linea.length > 4 && linea[4] !== null)) return null;
+    return neto(linea[4] * factor, linea[0]);
   }
 
   function abrir(cod, reiniciarRastro){
@@ -2694,8 +2765,8 @@
     html += '<th><span class="solo-ancho">Código</span><span class="solo-angosto">Cód.</span></th>';
     html += '<th>Receta</th>';
     html += '<th class="num c-cant">Cantidad</th><th class="c-um">Unidad</th>';
-    html += '<th class="num"><span class="solo-ancho">Gramos / ml</span>' +
-            '<span class="solo-angosto">g / ml</span></th>';
+    html += '<th class="num"><span class="solo-ancho">Neto g / ml</span>' +
+            '<span class="solo-angosto">neto g</span></th>';
     if (estado.costos) html += '<th class="num">Costo línea</th>';
     html += '</tr></thead><tbody>';
 
@@ -2714,7 +2785,7 @@
       html += '<td class="c-um"><span class="um">' + esc(x[1]) + '</span></td>';
       html += '<td class="num">' + (g === null
         ? '<span class="pend">sin equivalencia</span>'
-        : '<span class="gr">' + fmt(g, g < 10 ? 1 : 0) + '</span>') + '</td>';
+        : '<span class="gr">' + fmtNeto(g) + '</span>') + '</td>';
       if (estado.costos) html += '<td class="num">' + pesos((x[3] || 0) * x[2]) + '</td>';
       html += '</tr>';
     });
@@ -2723,7 +2794,7 @@
     html += '<tfoot><tr>';
     html += '<td colspan="5"><span class="solo-ancho">Total del artículo en todas las recetas</span>' +
             '<span class="solo-angosto">Total en todas las recetas</span></td>';
-    html += '<td class="num">' + (totalG ? fmt(totalG, totalG < 10 ? 1 : 0) : "—") + '</td>';
+    html += '<td class="num">' + (totalG ? fmtNeto(Math.round(totalG * 10) / 10) : "—") + '</td>';
     if (estado.costos) html += '<td class="num">' + pesos(totalCosto) + '</td>';
     html += '</tr></tfoot>';
     html += '</table></div>';
@@ -2855,7 +2926,7 @@
     html += '<div class="titulo"><h2>Ingredientes</h2><em>' + r.i.length + ' líneas</em></div>';
     html += '<div class="tablawrap"><table>';
     html += '<thead><tr>';
-    html += '<th class="c-idx"></th><th>Ingrediente</th><th class="num">Cantidad</th><th class="c-um">Unidad</th><th class="num">Gramos / ml</th>';
+    html += '<th class="c-idx"></th><th>Ingrediente</th><th class="num">Cantidad</th><th class="c-um">Unidad</th><th class="num">Neto g / ml</th>';
     var verPart = estado.costos && estado.part;
     if (estado.costos) html += '<th class="num c-cu">Costo und</th><th class="num">Costo línea</th>';
     if (verPart) html += '<th class="num c-part">% part.</th>';
@@ -2866,11 +2937,13 @@
     var costoDeIngredientes = 0;
     r.i.forEach(function(x){ costoDeIngredientes += x[3] * (x[2] * f); });
 
-    var totalCosto = 0, hayPendiente = false;
+    var totalCosto = 0, hayPendiente = false, hayMerma = false;
     r.i.forEach(function(x, idx){
       var art = x[0], um = x[1], cant = x[2] * f, cu = x[3];
       var g = gramos(x, f);
       if (g === null) hayPendiente = true;
+      var etMerma = etiquetaMerma(art);
+      if (etMerma) hayMerma = true;
       var sub = porNombre[norm(art)];
       var esSub = sub && sub.c !== r.c;
       totalCosto += cu * cant;
@@ -2884,13 +2957,14 @@
       } else {
         html += esc(art);
       }
+      if (etMerma) html += '<span class="marcamerma">' + esc(etMerma) + '</span>';
       html += '</td>';
       html += '<td class="num">' + fmt(cant, cant < 1 ? 3 : 2) +
               '<span class="um um-inline">' + esc(um) + '</span></td>';
       html += '<td class="c-um"><span class="um">' + esc(um) + '</span></td>';
       html += '<td class="num">' + (g === null
         ? '<span class="pend">sin equivalencia</span>'
-        : '<span class="gr">' + fmt(g, g < 10 ? 1 : 0) + '</span>') + '</td>';
+        : '<span class="gr">' + fmtNeto(g) + '</span>') + '</td>';
       if (estado.costos){
         html += '<td class="num c-cu">' + pesos(cu) + '</td>';
         html += '<td class="num">' + pesos(cu * cant) + '</td>';
@@ -2942,6 +3016,11 @@
     html += '<p class="nota"><b>Lo sólido va en gramos y lo líquido en mililitros.</b> ' +
             '1 KL = 1.000 g · 1 LT = 1.000 ml. Los licores y demás artículos que se piden por unidad ' +
             'se convierten con la presentación del propio nombre — 0,045 de una botella de 1.000 ml son 45 ml.';
+    if (hayMerma){
+      html += ' <b>NETO</b> = lo que va al plato, descontando la merma (<b>M %</b>) indicada en el ' +
+              'nombre del artículo. La <b>cantidad</b> sigue siendo la bruta, que es la que se ' +
+              'descarga del inventario.';
+    }
     if (verPart){
       html += ' <b>El % de part.</b> es la tajada que se lleva cada insumo del costo de ' +
               'ingredientes, <b>antes de la protección</b>: sirve para ver de un vistazo en qué ' +
@@ -3146,16 +3225,22 @@
     texto(r.i.length + " líneas", M + 30, y, 7, "normal", gris);
     y += 3;
 
-    var colCant = 128, colUm = 150, colGr = 190;
+    /* La merma lleva columna propia y con la cuenta a la vista —"15% · 1.000 →
+       870 g"—, porque en la cocina el número solo no convence: hay que poder
+       seguir de dónde salió sin preguntarle a nadie. */
+    var finNom = 108, colMerma = 140, colCant = 158, colUm = 172, colGr = 210 - M;
+    var NARANJA = [197, 90, 17];
     d.setFillColor(248, 248, 248);
     d.rect(M, y, ANCHO, 6, "F");
     texto("INGREDIENTE", M + 2, y + 4, 6, "bold", gris);
     d.setFontSize(6); d.setTextColor(gris[0], gris[1], gris[2]);
+    d.text("MERMA MÁXIMA", colMerma, y + 4, { align: "right" });
     d.text("CANTIDAD", colCant, y + 4, { align: "right" });
     d.text("UNIDAD", colUm, y + 4, { align: "right" });
-    d.text("GRAMOS / ML", colGr, y + 4, { align: "right" });
+    d.text("NETO GRAMOS / ML", colGr, y + 4, { align: "right" });
     y += 6;
 
+    var hayMerma = false;
     var filas = Math.max(FILAS_FICHA, Math.ceil(r.i.length / FILAS_FICHA) * FILAS_FICHA);
     var alto = 6.4;
     for (var k = 0; k < filas; k++){
@@ -3164,29 +3249,53 @@
       d.line(M, y + alto, 210 - M, y + alto);
       texto(String(k + 1), M + 1.5, y + 4.3, 6, "normal", gris);
       if (x){
-        var nom = d.splitTextToSize(x[0].trim(), colCant - M - 12)[0];
+        /* El nombre ya trae el "(M 15%)", pero se corta cuando es largo: por
+           eso la merma va además en una etiqueta aparte, que nunca se pierde. */
+        var etM = etiquetaMerma(x[0]);
+        if (etM) hayMerma = true;
+        d.setFont("helvetica", "normal"); d.setFontSize(8);
+        var nom = d.splitTextToSize(x[0].trim(), finNom - (M + 7))[0];
         texto(nom, M + 7, y + 4.3, 8);
+        /* La cuenta de la merma, en su propia columna: el porcentaje, el bruto
+           y el neto. Se usa "»" y no una flecha porque la fuente del PDF no
+           tiene flecha y saldría un garabato. */
+        var brutoG = (x.length > 4 && x[4] !== null) ? x[4] * factor : null;
+        var netoG  = gramos(x, factor);
+        if (etM && brutoG !== null){
+          d.setFont("helvetica", "normal"); d.setFontSize(6);
+          d.setTextColor(NARANJA[0], NARANJA[1], NARANJA[2]);
+          d.text(etM.replace("M ", "") + " · " + fmtNeto(brutoG) + " » " +
+                 fmtNeto(netoG) + " g", colMerma, y + 4.2, { align: "right" });
+        }
         var cant = x[2] * factor;
         d.setFont("helvetica", "normal"); d.setFontSize(8);
         d.setTextColor(tinta[0], tinta[1], tinta[2]);
         d.text(fmt(cant, cant < 1 ? 3 : 2), colCant, y + 4.3, { align: "right" });
         d.setFontSize(6); d.setTextColor(gris[0], gris[1], gris[2]);
         d.text(String(x[1]), colUm, y + 4.3, { align: "right" });
-        var g = (x.length > 4 && x[4] !== null) ? x[4] * factor : null;
+        var g = gramos(x, factor);
         d.setFontSize(8);
         if (g === null){
+          // a 6 pt: con la columna de merma, a 8 pt se montaba sobre UNIDAD
+          d.setFontSize(6);
           d.setTextColor(gris[0], gris[1], gris[2]);
           d.text("sin equivalencia", colGr, y + 4.3, { align: "right" });
         } else {
           d.setFont("helvetica", "bold");
           d.setTextColor(tinta[0], tinta[1], tinta[2]);
-          d.text(fmt(g, g < 10 ? 1 : 0), colGr, y + 4.3, { align: "right" });
+          d.text(fmtNeto(g), colGr, y + 4.3, { align: "right" });
         }
       }
       y += alto;
     }
     y += 3;
     texto("Lo sólido va en gramos y lo líquido en mililitros.", M, y, 6, "normal", gris);
+    if (hayMerma){
+      y += 3;
+      texto("NETO = lo que va al plato, descontando la merma (M %) indicada en el nombre del " +
+            "artículo. La cantidad es la bruta, la que se descarga del inventario.",
+            M, y, 6, "normal", gris);
+    }
     y += 6;
 
     /* --- método --- */
