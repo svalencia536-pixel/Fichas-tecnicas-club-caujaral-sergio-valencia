@@ -3411,10 +3411,12 @@
        Hay 92 recetas con nombres de más de 42 caracteres, así que esto no es
        un caso raro: es la causa principal de que antes salieran dos hojas. */
     var nombre = r.n.trim(), tamTit = 17;
-    while (tamTit > 8.5 && d.getStringUnitWidth(nombre) * tamTit / d.internal.scaleFactor > ANCHO){
+    d.setFont("helvetica", "bold");
+    for (var vuelta = 0; vuelta < 24 && tamTit > 8.5; vuelta++){
+      d.setFontSize(tamTit);
+      if (d.getTextWidth(nombre) <= ANCHO) break;
       tamTit -= 0.5;
     }
-    d.setFont("helvetica", "bold");
     texto(nombre, M, 40, tamTit, "bold");
     y = 43;
 
@@ -3563,10 +3565,14 @@
        a veces, la hoja mediría distinto de una receta a otra. */
     var anchoAler = r.fo ? (ANCHO - 48) : ANCHO;
     texto("ALÉRGENOS", M, y, 8, "bold");
+    /* El estado va al lado del rótulo y no dentro del recuadro: ahí abajo se
+       montaba encima del último alérgeno de la columna izquierda. */
+    texto(marcados.length ? (marcados.length + (marcados.length > 1 ? " declarados" : " declarado"))
+                          : (revisadaDeAlergenos(r) ? "ninguno declarado" : "sin revisar todavía"),
+          M + 26, y, 6.5, "normal", gris);
     if (r.fo) texto("FOTO DEL MONTAJE", M + anchoAler + 4, y, 8, "bold");
     y += 2;
     var altoAler = H_AL;
-    {
     d.setDrawColor(linea[0], linea[1], linea[2]); d.setLineWidth(.2);
     d.roundedRect(M, y, anchoAler, altoAler, 1.2, 1.2);
 
@@ -3586,12 +3592,6 @@
       }
       texto(a.et, ax + 4.2, ay, 7, si ? "bold" : "normal", si ? tinta : gris);
     });
-    if (marcados.length === 0){
-      texto(revisadaDeAlergenos(r) ? "Ninguno declarado." : "Sin revisar todavía.",
-            M + 3, y + altoAler - 1.5, 5.5, "normal", gris);
-    }
-    }
-
     if (r.fo){
       try { d.addImage(r.fo, "JPEG", M + anchoAler + 4, y, 44, altoAler); }
       catch(e){
@@ -3600,7 +3600,6 @@
       }
     }
     y += altoAler + 6;
-    }
 
     /* --- firmas --- */
     var anchoF = (ANCHO - 16) / 3, xf = M;
