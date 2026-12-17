@@ -173,6 +173,12 @@ try {
       if (-not $esAlergeno -and $ALERGENOS_ALIAS.ContainsKey($hsinpre)) {
         $m["al_" + $ALERGENOS_ALIAS[$hsinpre]] = $c; $esAlergeno = $true
       }
+      # Casilla aparte para decir "la revise y no lleva ninguno". Sin ella no se
+      # puede distinguir de "nadie la ha revisado", y en alergenos esa diferencia
+      # es justo la que importa.
+      if (-not $esAlergeno -and ($hsinpre -eq "NINGUNO" -or $hsinpre -eq "SIN ALERGENOS" -or $hsinpre -eq "REVISADO")) {
+        $m["al_ninguno"] = $c; $esAlergeno = $true
+      }
       if ($esAlergeno) { continue }
       if     ($h -eq "FORMULA")                                    { $m["formula"] = $c }
       elseif ($h -like "NOMBRE*")                                  { $m["nombre"]  = $c }
@@ -346,14 +352,16 @@ try {
       # Se guardan los IDENTIFICADORES, no las etiquetas: la plantilla pone el
       # nombre con sus acentos, que aqui no se pueden escribir.
       $ale = New-Object System.Collections.ArrayList
-      $revisada = $false
       foreach ($a in $ALERGENOS) {
         if (-not $mapa.ContainsKey("al_" + $a.id)) { continue }
-        $revisada = $true
         if (EstaMarcada (Celda $ws $mapa ("al_" + $a.id) $r)) { [void]$ale.Add($a.id) }
       }
-      # "-" distingue "revisada y no lleva ninguno" de "nadie la ha revisado"
-      $aleTxt = if (-not $revisada) { "" } elseif ($ale.Count -eq 0) { "-" } else { ($ale -join "|") }
+      # Tres estados, y los tres importan. Que las COLUMNAS existan no dice nada:
+      # lo que cuenta es que alguien marcara algo en ESTA fila. Sin ninguna marca
+      # la receta sale como "sin revisar", nunca como "ninguno declarado": en
+      # alergenos, decir "ninguno" sin haber mirado es lo peor que puede pasar.
+      $ningunoMarcado = $mapa.ContainsKey("al_ninguno") -and (EstaMarcada (Celda $ws $mapa "al_ninguno" $r))
+      $aleTxt = if ($ale.Count -gt 0) { ($ale -join "|") } elseif ($ningunoMarcado) { "-" } else { "" }
 
       # si el VLOOKUP no dio codigo, se busca la receta por su nombre
       if ($cod -eq "" -or $cod -like "*N/A*") {
