@@ -3358,6 +3358,24 @@
 
     var d = new jsPDFClase({ unit: "mm", format: "a4", orientation: "portrait" });
     var M = 12, ANCHO = 210 - M*2, y;
+
+    /* ===== El presupuesto de la hoja =====
+       La ficha impresa tiene que salir SIEMPRE igual: una hoja, veinte
+       renglones, los bloques en el mismo sitio. Para eso ningún bloque puede
+       crecer con el contenido — antes crecían tres y por eso unas fichas se
+       iban a dos hojas:
+         · el título, cuando pasaba de un renglón (92 recetas lo pasan);
+         · la nota de la merma, que solo salía si había merma;
+         · las filas, que iban en bloques de 20: una receta de 21 ingredientes
+           pedía 40 renglones.
+       Ahora todo es de alto fijo y las cuentas cuadran así, en milímetros:
+         12 (margen) + cabecera y título hasta 60 + 6 de encabezado de tabla
+         + 20 x 5,6 de filas + 12 de notas + 27 método + 16 utensilios
+         + 25 alérgenos + 9 firmas = 279, dentro de los 285 de la hoja A4.
+       Si algún día se toca una de estas alturas, hay que rehacer la suma. */
+    var FILAS_PDF = 20;      // renglones de producto, siempre los mismos
+    var ALTO_FILA = 5.6;
+    var H_MET = 25, H_UT = 14, H_AL = 23;
     var col = COLOR_GRUPO[r.g] || COLOR_GRUPO.OT;
     var gris = [110,108,106], tinta = [37,36,35], linea = [208,208,208];
     var et = GRUPOS.filter(function(g){ return g.id === r.g; })[0];
@@ -3388,10 +3406,17 @@
     d.setFillColor(col[0], col[1], col[2]);
     d.rect(M, 26, ANCHO, 1.2, "F");
     texto((r.cat || (et ? et.et : "Ficha técnica")).toUpperCase(), M, 32.5, 7.5, "bold", col);
-    var titulo = d.splitTextToSize(r.n.trim(), ANCHO);
-    texto(titulo[0], M, 40, 17, "bold");
-    y = 44;
-    if (titulo.length > 1){ texto(titulo[1], M, y + 2, 17, "bold"); y += 8; }
+    /* El título ocupa SIEMPRE un renglón: si es largo se encoge la letra hasta
+       que quepa, en vez de saltar de línea y correr media ficha hacia abajo.
+       Hay 92 recetas con nombres de más de 42 caracteres, así que esto no es
+       un caso raro: es la causa principal de que antes salieran dos hojas. */
+    var nombre = r.n.trim(), tamTit = 17;
+    while (tamTit > 8.5 && d.getStringUnitWidth(nombre) * tamTit / d.internal.scaleFactor > ANCHO){
+      tamTit -= 0.5;
+    }
+    d.setFont("helvetica", "bold");
+    texto(nombre, M, 40, tamTit, "bold");
+    y = 43;
 
     /* --- datos de cabecera --- */
     var datos = [
@@ -3409,9 +3434,9 @@
       texto(par[1], xd + 2.5, y + 10.5, 9, "bold");
       xd += anchoCaja + 3;
     });
-    y += 19;
+    y += 17;
 
-    /* --- ingredientes, siempre 16 filas --- */
+    /* --- ingredientes, siempre 20 filas --- */
     texto("INGREDIENTES", M, y, 8, "bold");
     texto(r.i.length + " líneas", M + 30, y, 7, "normal", gris);
     y += 3;
