@@ -441,6 +441,25 @@
     font-family:var(--mono);font-size:11.5px;color:#C55A11;white-space:nowrap;
   }
   th.c-merma{white-space:nowrap}
+
+  /* Los catorce alérgenos, en dos columnas como en el formato que ya se usa.
+     Los no marcados quedan tenues pero legibles: hacen falta para responder
+     "¿esto lleva maní?" sin tener que buscar en otro lado. */
+  .alergenos{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:2px 18px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+  }
+  .aler{display:flex;align-items:center;gap:9px;padding:4px 6px;border-radius:5px;font-size:13.5px}
+  .aler .caja{
+    flex:0 0 auto;width:15px;height:15px;border:1.5px solid var(--line-fuerte,#8A8886);
+    border-radius:3px;display:flex;align-items:center;justify-content:center;
+    font-size:11px;line-height:1;color:#fff;
+  }
+  .aler .nom{color:var(--texto-tenue,#605E5C)}
+  .aler.si{background:#FBE9F2}
+  .aler.si .caja{background:#C13B46;border-color:#C13B46}
+  .aler.si .nom{color:var(--texto,#252423);font-weight:600}
+  @media (max-width:520px){ .alergenos{grid-template-columns:1fr} }
   tfoot td{
     padding:11px 14px;border-top:1px solid var(--line);font-size:13px;
     background:var(--surface-2);font-weight:600;
@@ -2072,6 +2091,21 @@
         </li>
 
         <li>
+          <h3>Alérgenos</h3>
+          <p>
+            Abajo de la ficha está la lista de los catorce alérgenos. Los que la preparación
+            <b>sí contiene</b> salen marcados y resaltados; los demás quedan en gris, pero se
+            dejan a la vista a propósito: si un socio pregunta «¿esto lleva maní?», la respuesta
+            está ahí y no toca ir a buscarla a otro lado.
+          </p>
+          <p class="guia-ojo">
+            Si la ficha dice <b>«todavía no tiene la revisión de alérgenos»</b>, eso no quiere
+            decir que no tenga: quiere decir que nadie la ha revisado. <b>No le respondas a un
+            socio con esa ficha</b> — pregúntale al chef.
+          </p>
+        </li>
+
+        <li>
           <h3>Ingredientes que son otra receta</h3>
           <p>
             Algunos ingredientes tienen al lado la marca <b class="ejemplo-sub">SUBRECETA</b>:
@@ -2636,6 +2670,44 @@
     return neto(linea[4] * factor, linea[0]);
   }
 
+  /* ---------------- alérgenos ----------------
+     Se marcan en la hoja BASE del libro, una columna por alérgeno, y llegan
+     aquí en el campo `al` como "Gluten|Lácteos". El orden de la lista es el de
+     la ficha, no alfabético: es el mismo que Sergio ya usa en el formato. */
+  var ALERGENOS = [
+    { id:"gluten",      et:"Gluten" },
+    { id:"crustaceos",  et:"Crustáceos" },
+    { id:"huevo",       et:"Huevo" },
+    { id:"pescado",     et:"Pescado" },
+    { id:"cacahuetes",  et:"Cacahuetes" },
+    { id:"lacteos",     et:"Lácteos" },
+    { id:"apio",        et:"Apio" },
+    { id:"mostaza",     et:"Mostaza" },
+    { id:"sulfitos",    et:"Sulfitos" },
+    { id:"sesamo",      et:"Sésamo" },
+    { id:"moluscos",    et:"Moluscos" },
+    { id:"soja",        et:"Soja" },
+    { id:"frutossecos", et:"Frutos secos" },
+    { id:"altramuz",    et:"Altramuz" }
+  ];
+  /* `al` llega con los identificadores separados por "|". Tres estados, y los
+     tres importan: vacío = nadie la ha revisado, "-" = revisada y no lleva
+     ninguno, y la lista = lo que lleva. Decir "ninguno" cuando en realidad
+     nadie miró sería lo peor que puede hacer esta ficha. */
+  function alergenosDe(r){
+    if (!r || !r.al || r.al === "-") return [];
+    return String(r.al).split("|").filter(function(s){ return s.trim() !== ""; });
+  }
+  function revisadaDeAlergenos(r){
+    return !!(r && r.al);           // "-" también cuenta como revisada
+  }
+  /* ¿El libro ya tiene las columnas? Basta con que UNA receta las traiga: el
+     generador llena el campo en todas en cuanto la hoja BASE las tenga. */
+  var HAY_ALERGENOS = (function(){
+    for (var i = 0; i < RECETAS.length; i++){ if (RECETAS[i].al) return true; }
+    return false;
+  })();
+
   function abrir(cod, reiniciarRastro){
     if (!porCodigo[cod]) return;
     if (reiniciarRastro) estado.rastro = [];
@@ -3084,6 +3156,41 @@
     html += '</div>';
     html += '</section>';
 
+    /* --- alérgenos ---
+       Se marcan en la hoja BASE, una columna por alérgeno. Se pintan SIEMPRE los
+       catorce, no solo los marcados: la ficha tiene que poder usarse para
+       responderle a un socio que pregunta por uno concreto, y una lista corta
+       deja la duda de si no está porque no lo lleva o porque nadie lo revisó.
+       Por eso también se dice si la receta todavía no se ha revisado. */
+    var marcados = alergenosDe(r);
+    /* Mientras el libro no tenga las columnas de alérgenos, el bloque no se
+       pinta: sería un aviso de "falta revisar" repetido en las mil fichas.
+       En cuanto Sergio cree las columnas en la hoja BASE, aparece solo. */
+    if (HAY_ALERGENOS){
+    html += '<section class="bloque">';
+    html += '<div class="titulo"><h2>Alérgenos</h2>' +
+            (marcados.length ? '<em>' + marcados.length + ' declarado' + (marcados.length > 1 ? 's' : '') + '</em>'
+                             : '') + '</div>';
+    if (!revisadaDeAlergenos(r)){
+      html += '<div class="falta">Esta receta todavía no tiene la revisión de alérgenos. ' +
+              'Se marcan en la hoja <b>BASE</b> del libro, una columna por alérgeno.</div>';
+    } else {
+      html += '<div class="alergenos">';
+      ALERGENOS.forEach(function(a){
+        var si = marcados.indexOf(a.id) >= 0;
+        html += '<div class="aler' + (si ? ' si' : '') + '">' +
+                '<span class="caja">' + (si ? '&#10003;' : '') + '</span>' +
+                '<span class="nom">' + esc(a.et) + '</span></div>';
+      });
+      html += '</div>';
+      html += '<p class="nota">' + (marcados.length
+        ? 'Lo marcado es lo que <b>contiene</b> esta preparación, según el libro de recetas.'
+        : 'Ningún alérgeno declarado para esta preparación.') +
+        ' Esto no certifica ausencia de trazas: en una cocina compartida puede haber contacto cruzado.</p>';
+    }
+    html += '</section>';
+    }
+
     // firmas al pie de la hoja impresa
     html += '<footer class="firmas">';
     html += firma("Elaboró", r.el || "", "");
@@ -3349,7 +3456,54 @@
     d.setTextColor(tinta[0], tinta[1], tinta[2]);
     d.text(d.splitTextToSize(r.ut || "Sin utensilios cargados.", mitad - 6).slice(0, 3), M + 3, y + 5);
     d.text(d.splitTextToSize(r.mn || "Sin menaje cargado.", mitad - 6).slice(0, 3), M + mitad + 7, y + 5);
-    y += 26;
+    y += 22;
+
+    /* --- alérgenos, y al lado la foto del montaje ---
+       Van los catorce siempre: la hoja sirve para responderle a un socio que
+       pregunta por uno concreto, y una lista corta deja la duda de si falta
+       porque no lo lleva o porque nadie lo revisó. */
+    var marcados = alergenosDe(r);
+    if (HAY_ALERGENOS || r.fo){
+    var anchoAler = r.fo ? (ANCHO - 48) : ANCHO;
+    if (HAY_ALERGENOS) texto("ALÉRGENOS", M, y, 8, "bold");
+    if (r.fo) texto("FOTO DEL MONTAJE", M + anchoAler + 4, y, 8, "bold");
+    y += 2;
+    var altoAler = 25;
+    if (HAY_ALERGENOS){
+    d.setDrawColor(linea[0], linea[1], linea[2]); d.setLineWidth(.2);
+    d.roundedRect(M, y, anchoAler, altoAler, 1.2, 1.2);
+
+    var colAler = anchoAler / 2, filaAler = 3.3;
+    ALERGENOS.forEach(function(a, i){
+      var fila = i % 7, lado = (i < 7) ? 0 : 1;
+      var ax = M + 3 + lado * colAler, ay = y + 4 + fila * filaAler;
+      var si = marcados.indexOf(a.id) >= 0;
+      if (si){
+        d.setFillColor(193, 59, 70);
+        d.rect(ax, ay - 2.1, 2.6, 2.6, "F");
+        d.setTextColor(255, 255, 255); d.setFont("helvetica", "bold"); d.setFontSize(5);
+        d.text("X", ax + 1.3, ay, { align: "center" });
+      } else {
+        d.setDrawColor(150, 150, 150); d.setLineWidth(.15);
+        d.rect(ax, ay - 2.1, 2.6, 2.6);
+      }
+      texto(a.et, ax + 4.2, ay, 7, si ? "bold" : "normal", si ? tinta : gris);
+    });
+    if (marcados.length === 0){
+      texto(revisadaDeAlergenos(r) ? "Ninguno declarado." : "Sin revisar todavía.",
+            M + 3, y + altoAler - 1.5, 5.5, "normal", gris);
+    }
+    }
+
+    if (r.fo){
+      try { d.addImage(r.fo, "JPEG", M + anchoAler + 4, y, 44, altoAler); }
+      catch(e){
+        d.setDrawColor(linea[0], linea[1], linea[2]);
+        d.roundedRect(M + anchoAler + 4, y, 44, altoAler, 1.2, 1.2);
+      }
+    }
+    y += altoAler + 7;
+    }
 
     /* --- firmas --- */
     var anchoF = (ANCHO - 16) / 3, xf = M;

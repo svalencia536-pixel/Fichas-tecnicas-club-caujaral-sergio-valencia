@@ -118,11 +118,62 @@ try {
   # "TIPO DE MENAJE" y en ALIMENTOS es "Columna1", un sobrante de tabla de Excel.
   # Por eso las columnas se ubican por el ENCABEZADO (fila 3) y no por posicion:
   # asi cada libro puede diferir y la columna FOTO puede ir donde sea.
+  # Los 14 alergenos de declaracion obligatoria. El orden es el que Sergio quiere
+  # ver en la ficha: la columna izquierda primero, despues la derecha.
+  # El "et" va SIN acentos a proposito: este archivo se guarda sin BOM. El
+  # encabezado del Excel se compara ya normalizado por NormEnc, que tambien
+  # quita acentos, y la etiqueta bonita la pone la plantilla a partir del id.
+  $ALERGENOS = @(
+    @{ id="gluten";      et="GLUTEN" },
+    @{ id="crustaceos";  et="CRUSTACEOS" },
+    @{ id="huevo";       et="HUEVO" },
+    @{ id="pescado";     et="PESCADO" },
+    @{ id="cacahuetes";  et="CACAHUETES" },
+    @{ id="lacteos";     et="LACTEOS" },
+    @{ id="apio";        et="APIO" },
+    @{ id="mostaza";     et="MOSTAZA" },
+    @{ id="sulfitos";    et="SULFITOS" },
+    @{ id="sesamo";      et="SESAMO" },
+    @{ id="moluscos";    et="MOLUSCOS" },
+    @{ id="soja";        et="SOJA" },
+    @{ id="frutossecos"; et="FRUTOS SECOS" },
+    @{ id="altramuz";    et="ALTRAMUZ" }
+  )
+  # Sinonimos que Sergio puede llegar a escribir de encabezado
+  $ALERGENOS_ALIAS = @{
+    "MANI" = "cacahuetes"; "CACAHUATE" = "cacahuetes"; "CACAHUETE" = "cacahuetes"
+    "LACTEO" = "lacteos";  "LECHE" = "lacteos"
+    "AJONJOLI" = "sesamo"; "FRUTO SECO" = "frutossecos"; "NUECES" = "frutossecos"
+    "CRUSTACEO" = "crustaceos"; "MOLUSCO" = "moluscos"; "SULFITO" = "sulfitos"
+  }
+
+  # Una celda cuenta como marcada con cualquier marca razonable: asi funciona
+  # igual si Sergio escribe una X a mano, pone SI, o usa las casillas de
+  # verificacion de Excel, que escriben VERDADERO en la celda.
+  function EstaMarcada([string]$v) {
+    $t = $v.Trim().ToUpper()
+    if ($t -eq "") { return $false }
+    if ($t -eq ([string][char]0x2713) -or $t -eq ([string][char]0x2714) -or $t -eq ([string][char]0x2611)) { return $true }
+    return ($t -match '^(X|SI|S|1|V|OK|TRUE|VERDADERO)$')
+  }
+
   function MapaBase($ws) {
     $m = @{}
     for ($c = 1; $c -le $ws.Dimension.End.Column; $c++) {
       $h = NormEnc $ws.Cells[3,$c].Text
       if ($h -eq "" -or $h -like "COLUMNA*") { continue }
+      # Alergenos: una columna por cada uno, con el nombre del alergeno de
+      # encabezado. Se reconocen antes que nada para que "APIO" no caiga en
+      # ninguna de las reglas de abajo.
+      $hsinpre = ($h -replace '^ALERGENO\s+','').Trim()
+      $esAlergeno = $false
+      foreach ($a in $ALERGENOS) {
+        if ($hsinpre -eq $a.et) { $m["al_" + $a.id] = $c; $esAlergeno = $true; break }
+      }
+      if (-not $esAlergeno -and $ALERGENOS_ALIAS.ContainsKey($hsinpre)) {
+        $m["al_" + $ALERGENOS_ALIAS[$hsinpre]] = $c; $esAlergeno = $true
+      }
+      if ($esAlergeno) { continue }
       if     ($h -eq "FORMULA")                                    { $m["formula"] = $c }
       elseif ($h -like "NOMBRE*")                                  { $m["nombre"]  = $c }
       elseif ($h -like "*CATEGORIA*")                              { $m["cat"]  = $c }
@@ -291,6 +342,18 @@ try {
       $cod = Celda $ws $mapa "formula" $r
       $met = Celda $ws $mapa "met" $r
       $nom = Celda $ws $mapa "nombre" $r
+      # alergenos marcados en esta fila, en el orden de la lista
+      # Se guardan los IDENTIFICADORES, no las etiquetas: la plantilla pone el
+      # nombre con sus acentos, que aqui no se pueden escribir.
+      $ale = New-Object System.Collections.ArrayList
+      $revisada = $false
+      foreach ($a in $ALERGENOS) {
+        if (-not $mapa.ContainsKey("al_" + $a.id)) { continue }
+        $revisada = $true
+        if (EstaMarcada (Celda $ws $mapa ("al_" + $a.id) $r)) { [void]$ale.Add($a.id) }
+      }
+      # "-" distingue "revisada y no lleva ninguno" de "nadie la ha revisado"
+      $aleTxt = if (-not $revisada) { "" } elseif ($ale.Count -eq 0) { "-" } else { ($ale -join "|") }
 
       # si el VLOOKUP no dio codigo, se busca la receta por su nombre
       if ($cod -eq "" -or $cod -like "*N/A*") {
@@ -315,6 +378,7 @@ try {
           if ($prev.ute -eq "") { $prev.ute = Celda $ws $mapa "ute"  $r }
           if ($prev.men -eq "") { $prev.men = Celda $ws $mapa "men"  $r }
           if ($prev.foto -eq "") { $prev.foto = Celda $ws $mapa "foto" $r }
+          if ($prev.ale -eq "")  { $prev.ale  = $aleTxt }
           if ($prev.el -eq "")  { $prev.el  = Celda $ws $mapa "el"   $r }
           if ($prev.ap -eq "")  { $prev.ap  = Celda $ws $mapa "ap"   $r }
           if ($prev.pa -eq "")  { $prev.pa  = Celda $ws $mapa "pa"   $r }
@@ -330,6 +394,7 @@ try {
         ute   = Celda $ws $mapa "ute"  $r
         men   = Celda $ws $mapa "men"  $r
         foto  = Celda $ws $mapa "foto" $r
+        ale   = $aleTxt
         el    = Celda $ws $mapa "el"   $r
         ap    = Celda $ws $mapa "ap"   $r
         pa    = Celda $ws $mapa "pa"   $r
@@ -527,6 +592,8 @@ try {
     [void]$sb.Append('","mp":"'); [void]$sb.Append((Esc $(if($b){$b.met}else{""})))
     [void]$sb.Append('","ut":"'); [void]$sb.Append((Esc $(if($b){$b.ute}else{""})))
     [void]$sb.Append('","mn":"'); [void]$sb.Append((Esc $(if($b){$b.men}else{""})))
+    # alergenos marcados, separados por "|" — vacio si la receta no tiene ninguno
+    [void]$sb.Append('","al":"'); [void]$sb.Append((Esc $(if($b){$b.ale}else{""})))
     [void]$sb.Append('","fo":"'); [void]$sb.Append($(if($b){ FotoDataUri $b.foto }else{""}))
     [void]$sb.Append('","el":"'); [void]$sb.Append((Esc $(if($b){$b.el}else{""})))
     [void]$sb.Append('","ap":"'); [void]$sb.Append((Esc $(if($b){$b.ap}else{""})))
@@ -628,8 +695,14 @@ try {
   }
 
   $conFoto = ($cacheFoto.Values | Where-Object { $_ -ne "" }).Count
-  "recetas={0} lineas={1} conMetodo={2} conFoto={3} pesoFotos={4}KB" -f `
-    $ing.Count, $lineas, $conMetodo, $conFoto, [math]::Round($pesoFotos/1KB,0)
+  # alergenos: revisadas = las que tienen la fila diligenciada en BASE (aunque
+  # salgan sin ninguno); conAlergeno = las que declaran al menos uno
+  $aleRevisadas = 0; $aleConAlguno = 0
+  foreach ($b in $base.Values) {
+    if ($b.ale -ne "") { $aleRevisadas++; if ($b.ale -ne "-") { $aleConAlguno++ } }
+  }
+  "recetas={0} lineas={1} conMetodo={2} conFoto={3} pesoFotos={4}KB alergenosRevisados={5} conAlergeno={6}" -f `
+    $ing.Count, $lineas, $conMetodo, $conFoto, [math]::Round($pesoFotos/1KB,0), $aleRevisadas, $aleConAlguno
 
   if ($hash -eq $hashPrevio -and (Test-Path $salida)) {
     "ESTADO=SIN-CAMBIOS"
