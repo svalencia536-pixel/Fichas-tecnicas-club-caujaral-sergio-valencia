@@ -150,9 +150,12 @@ try {
   # Una celda cuenta como marcada con cualquier marca razonable: asi funciona
   # igual si Sergio escribe una X a mano, pone SI, o usa las casillas de
   # verificacion de Excel, que escriben VERDADERO en la celda.
+  # Las casillas de verificacion nativas de Excel guardan un booleano, y EPPlus
+  # lo entrega como "1" / "0" (no como VERDADERO / FALSO), asi que el "1" de
+  # abajo no es un capricho: es como llega una casilla marcada.
   function EstaMarcada([string]$v) {
     $t = $v.Trim().ToUpper()
-    if ($t -eq "") { return $false }
+    if ($t -eq "" -or $t -eq "0" -or $t -eq "FALSO" -or $t -eq "FALSE" -or $t -eq "NO" -or $t -eq "N/A") { return $false }
     if ($t -eq ([string][char]0x2713) -or $t -eq ([string][char]0x2714) -or $t -eq ([string][char]0x2611)) { return $true }
     return ($t -match '^(X|SI|S|1|V|OK|TRUE|VERDADERO)$')
   }
