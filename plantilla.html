@@ -445,11 +445,14 @@
   /* Los catorce alérgenos, en dos columnas como en el formato que ya se usa.
      Los no marcados quedan tenues pero legibles: hacen falta para responder
      "¿esto lleva maní?" sin tener que buscar en otro lado. */
+  /* Tantas columnas como quepan, no dos fijas: con dos, cada renglón quedaba
+     con media ficha en blanco entre el nombre y la columna siguiente. */
   .alergenos{
-    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-    gap:2px 18px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(152px,1fr));
+    gap:2px 10px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;
   }
-  .aler{display:flex;align-items:center;gap:9px;padding:4px 6px;border-radius:5px;font-size:13.5px}
+  .aler{display:flex;align-items:center;gap:7px;padding:4px 5px;border-radius:5px;font-size:13px}
+  .aler .nom{white-space:nowrap}
   .aler .caja{
     flex:0 0 auto;width:15px;height:15px;border:1.5px solid var(--line-fuerte,#8A8886);
     border-radius:3px;display:flex;align-items:center;justify-content:center;
@@ -2748,6 +2751,35 @@
   function iconoAlergeno(a){
     return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + a.ic + '</svg>';
   }
+
+  /* Los mismos dibujos, pero en imagen, para poder ponerlos en el PDF: jsPDF
+     no sabe dibujar un SVG. Se preparan una sola vez al abrir la página —mucho
+     antes de que nadie pulse Imprimir—, en gris para los que la receta no
+     lleva y en rojo para los que sí. Si por lo que sea no estuvieran listos,
+     la ficha sale igual con su casilla y su nombre: el icono acompaña, no es
+     lo que informa. */
+  var ICONOS_PDF = {};
+  function prepararIconosDelPdf(){
+    ALERGENOS.forEach(function(a){
+      [["gris", "#8A8886"], ["rojo", "#C13B46"]].forEach(function(par){
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="72" height="72">' +
+                  '<g fill="none" stroke="' + par[1] + '" stroke-width="1.5" ' +
+                  'stroke-linecap="round" stroke-linejoin="round">' + a.ic + '</g></svg>';
+        var img = new Image();
+        img.onload = function(){
+          try {
+            var c = document.createElement("canvas");
+            c.width = 72; c.height = 72;
+            c.getContext("2d").drawImage(img, 0, 0, 72, 72);
+            ICONOS_PDF[a.id + "_" + par[0]] = c.toDataURL("image/png");
+          } catch(e){}
+        };
+        img.src = "data:image/svg+xml;base64," +
+                  btoa(unescape(encodeURIComponent(svg)));
+      });
+    });
+  }
+  prepararIconosDelPdf();
   /* `al` llega con los identificadores separados por "|". Tres estados, y los
      tres importan: vacío = nadie la ha revisado, "-" = revisada y no lleva
      ninguno, y la lista = lo que lleva. Decir "ninguno" cuando en realidad
@@ -3370,12 +3402,15 @@
            pedía 40 renglones.
        Ahora todo es de alto fijo y las cuentas cuadran así, en milímetros:
          12 (margen) + cabecera y título hasta 60 + 6 de encabezado de tabla
-         + 20 x 5,6 de filas + 12 de notas + 27 método + 16 utensilios
-         + 25 alérgenos + 9 firmas = 279, dentro de los 285 de la hoja A4.
+         + 20 x 5,6 de filas + 12 de notas + 32 método + 16 utensilios
+         + 19 alérgenos + 9 firmas = 278, dentro de los 285 de la hoja A4.
+       Los alérgenos pasaron de dos columnas de siete a cinco de tres, lo que
+       ahorró 6 mm de alto; ese espacio se le dio al método de preparación,
+       que es donde hacía falta.
        Si algún día se toca una de estas alturas, hay que rehacer la suma. */
     var FILAS_PDF = 20;      // renglones de producto, siempre los mismos
     var ALTO_FILA = 5.6;
-    var H_MET = 25, H_UT = 14, H_AL = 23;
+    var H_MET = 30, H_UT = 14, H_AL = 17;
     var col = COLOR_GRUPO[r.g] || COLOR_GRUPO.OT;
     var gris = [110,108,106], tinta = [37,36,35], linea = [208,208,208];
     var et = GRUPOS.filter(function(g){ return g.id === r.g; })[0];
@@ -3537,7 +3572,7 @@
       var met = d.splitTextToSize(r.mp, ANCHO - 6);
       d.setFont("helvetica", "normal"); d.setFontSize(8);
       d.setTextColor(tinta[0], tinta[1], tinta[2]);
-      d.text(met.slice(0, 6), M + 3, y + 4.6);
+      d.text(met.slice(0, 8), M + 3, y + 4.6);
     } else {
       texto("Todavía no tiene método cargado.", M + 3, y + 4.6, 8, "normal", gris);
     }
@@ -3576,10 +3611,13 @@
     d.setDrawColor(linea[0], linea[1], linea[2]); d.setLineWidth(.2);
     d.roundedRect(M, y, anchoAler, altoAler, 1.2, 1.2);
 
-    var colAler = anchoAler / 2, filaAler = 2.9;
+    /* Cinco columnas de tres renglones, no dos de siete: con dos, cada línea
+       dejaba media ficha en blanco y el bloque medía el triple de alto. */
+    var COLS_AL = 5, FILAS_AL = Math.ceil(ALERGENOS.length / COLS_AL);
+    var colAler = anchoAler / COLS_AL, filaAler = 4.6;
     ALERGENOS.forEach(function(a, i){
-      var fila = i % 7, lado = (i < 7) ? 0 : 1;
-      var ax = M + 3 + lado * colAler, ay = y + 3.8 + fila * filaAler;
+      var fila = i % FILAS_AL, lado = Math.floor(i / FILAS_AL);
+      var ax = M + 2.5 + lado * colAler, ay = y + 4.4 + fila * filaAler;
       var si = marcados.indexOf(a.id) >= 0;
       if (si){
         d.setFillColor(193, 59, 70);
@@ -3590,7 +3628,16 @@
         d.setDrawColor(150, 150, 150); d.setLineWidth(.15);
         d.rect(ax, ay - 2.1, 2.6, 2.6);
       }
-      texto(a.et, ax + 4.2, ay, 7, si ? "bold" : "normal", si ? tinta : gris);
+      // el dibujo del alérgeno, en su disco, igual que en la pantalla
+      var png = ICONOS_PDF[a.id + "_" + (si ? "rojo" : "gris")];
+      var xIco = ax + 4;
+      if (png){
+        d.setDrawColor(si ? 193 : 150, si ? 59 : 150, si ? 70 : 150);
+        d.setLineWidth(si ? .3 : .2);
+        d.circle(xIco + 2.1, ay - .8, 2.5);
+        try { d.addImage(png, "PNG", xIco + .35, ay - 2.55, 3.5, 3.5); } catch(e){}
+      }
+      texto(a.et, xIco + 5.4, ay, 6.5, si ? "bold" : "normal", si ? tinta : gris);
     });
     if (r.fo){
       try { d.addImage(r.fo, "JPEG", M + anchoAler + 4, y, 44, altoAler); }
