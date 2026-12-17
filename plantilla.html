@@ -2223,7 +2223,7 @@
 
   // Filas fijas de la ficha impresa. 16 cubren el 97,5 % de las recetas;
   // las que se pasan (buffets y eventos) siguen en otra página igual de alta.
-  var FILAS_FICHA = 16;
+  var FILAS_FICHA = 20;   /* el mismo número que la ficha impresa: Sergio quiere que la hoja y la pantalla se vean igual */
 
   // Los gramos vienen ya resueltos por línea desde el generador (quinto elemento),
   // que aplica la conversión de KL y LT y, para los artículos en UND, la equivalencia
@@ -3446,20 +3446,26 @@
        seguir de dónde salió sin preguntarle a nadie. */
     var finNom = 108, colMerma = 140, colCant = 158, colUm = 172, colGr = 210 - M;
     var NARANJA = [197, 90, 17];
-    d.setFillColor(248, 248, 248);
-    d.rect(M, y, ANCHO, 6, "F");
-    texto("INGREDIENTE", M + 2, y + 4, 6, "bold", gris);
-    d.setFontSize(6); d.setTextColor(gris[0], gris[1], gris[2]);
-    d.text("MERMA MÁXIMA", colMerma, y + 4, { align: "right" });
-    d.text("CANTIDAD", colCant, y + 4, { align: "right" });
-    d.text("UNIDAD", colUm, y + 4, { align: "right" });
-    d.text("NETO GRAMOS / ML", colGr, y + 4, { align: "right" });
-    y += 6;
-
     var hayMerma = false;
-    var filas = Math.max(FILAS_FICHA, Math.ceil(r.i.length / FILAS_FICHA) * FILAS_FICHA);
-    var alto = 6.4;
-    for (var k = 0; k < filas; k++){
+
+    function encabezadoTabla(yy){
+      d.setFillColor(248, 248, 248);
+      d.rect(M, yy, ANCHO, 6, "F");
+      texto("INGREDIENTE", M + 2, yy + 4, 6, "bold", gris);
+      d.setFontSize(6); d.setTextColor(gris[0], gris[1], gris[2]);
+      d.text("MERMA MÁXIMA", colMerma, yy + 4, { align: "right" });
+      d.text("CANTIDAD", colCant, yy + 4, { align: "right" });
+      d.text("UNIDAD", colUm, yy + 4, { align: "right" });
+      d.text("NETO GRAMOS / ML", colGr, yy + 4, { align: "right" });
+      return yy + 6;
+    }
+
+    /* Dibuja `cuantas` renglones a partir del ingrediente `desde`, llenos o
+       vacíos. Se llama una vez para la hoja de la ficha y otra, si hiciera
+       falta, para la hoja de continuación. */
+    function dibujarFilas(yy, desde, cuantas){
+      var y = yy, alto = ALTO_FILA;
+      for (var k = desde; k < desde + cuantas; k++){
       var x = r.i[k];
       d.setDrawColor(235, 235, 235);
       d.line(M, y + alto, 210 - M, y + alto);
@@ -3503,64 +3509,71 @@
         }
       }
       y += alto;
+      }
+      return y;
     }
+
+    y = encabezadoTabla(y);
+    y = dibujarFilas(y, 0, FILAS_PDF);
+
+    /* Las dos notas van siempre, lleve merma o no: si una de ellas apareciera
+       solo a veces, la ficha mediría distinto según la receta. */
     y += 3;
     texto("Lo sólido va en gramos y lo líquido en mililitros.", M, y, 6, "normal", gris);
-    if (hayMerma){
-      y += 3;
-      texto("NETO = lo que va al plato, descontando la merma (M %) indicada en el nombre del " +
-            "artículo. La cantidad es la bruta, la que se descarga del inventario.",
-            M, y, 6, "normal", gris);
-    }
-    y += 6;
+    y += 3;
+    texto("NETO = lo que va al plato, descontando la merma (M %) indicada en el nombre del " +
+          "artículo. La cantidad es la bruta, la que se descarga del inventario.",
+          M, y, 6, "normal", gris);
+    y += 5;
 
     /* --- método --- */
     texto("MÉTODO DE PREPARACIÓN", M, y, 8, "bold");
     y += 2;
     d.setDrawColor(linea[0], linea[1], linea[2]);
-    d.roundedRect(M, y, ANCHO, 26, 1.2, 1.2);
+    d.roundedRect(M, y, ANCHO, H_MET, 1.2, 1.2);
     if (r.mp){
       var met = d.splitTextToSize(r.mp, ANCHO - 6);
-      d.setFont("helvetica", "normal"); d.setFontSize(8.5);
+      d.setFont("helvetica", "normal"); d.setFontSize(8);
       d.setTextColor(tinta[0], tinta[1], tinta[2]);
-      d.text(met.slice(0, 6), M + 3, y + 5);
+      d.text(met.slice(0, 6), M + 3, y + 4.6);
     } else {
-      texto("Todavía no tiene método cargado.", M + 3, y + 5, 8.5, "normal", gris);
+      texto("Todavía no tiene método cargado.", M + 3, y + 4.6, 8, "normal", gris);
     }
-    y += 31;
+    y += H_MET + 5;
 
     /* --- utensilios y menaje --- */
     var mitad = (ANCHO - 4) / 2;
     texto("UTENSILIOS", M, y, 8, "bold");
     texto("MENAJE DE SERVICIO", M + mitad + 4, y, 8, "bold");
     y += 2;
-    d.roundedRect(M, y, mitad, 16, 1.2, 1.2);
-    d.roundedRect(M + mitad + 4, y, mitad, 16, 1.2, 1.2);
-    d.setFont("helvetica", "normal"); d.setFontSize(8);
+    d.roundedRect(M, y, mitad, H_UT, 1.2, 1.2);
+    d.roundedRect(M + mitad + 4, y, mitad, H_UT, 1.2, 1.2);
+    d.setFont("helvetica", "normal"); d.setFontSize(7.5);
     d.setTextColor(tinta[0], tinta[1], tinta[2]);
-    d.text(d.splitTextToSize(r.ut || "Sin utensilios cargados.", mitad - 6).slice(0, 3), M + 3, y + 5);
-    d.text(d.splitTextToSize(r.mn || "Sin menaje cargado.", mitad - 6).slice(0, 3), M + mitad + 7, y + 5);
-    y += 22;
+    d.text(d.splitTextToSize(r.ut || "Sin utensilios cargados.", mitad - 6).slice(0, 3), M + 3, y + 4.2);
+    d.text(d.splitTextToSize(r.mn || "Sin menaje cargado.", mitad - 6).slice(0, 3), M + mitad + 7, y + 4.2);
+    y += H_UT + 5;
 
     /* --- alérgenos, y al lado la foto del montaje ---
        Van los catorce siempre: la hoja sirve para responderle a un socio que
        pregunta por uno concreto, y una lista corta deja la duda de si falta
        porque no lo lleva o porque nadie lo revisó. */
     var marcados = alergenosDe(r);
-    if (HAY_ALERGENOS || r.fo){
+    /* Va siempre, con foto o sin ella y esté revisada o no: si apareciera solo
+       a veces, la hoja mediría distinto de una receta a otra. */
     var anchoAler = r.fo ? (ANCHO - 48) : ANCHO;
-    if (HAY_ALERGENOS) texto("ALÉRGENOS", M, y, 8, "bold");
+    texto("ALÉRGENOS", M, y, 8, "bold");
     if (r.fo) texto("FOTO DEL MONTAJE", M + anchoAler + 4, y, 8, "bold");
     y += 2;
-    var altoAler = 25;
-    if (HAY_ALERGENOS){
+    var altoAler = H_AL;
+    {
     d.setDrawColor(linea[0], linea[1], linea[2]); d.setLineWidth(.2);
     d.roundedRect(M, y, anchoAler, altoAler, 1.2, 1.2);
 
-    var colAler = anchoAler / 2, filaAler = 3.3;
+    var colAler = anchoAler / 2, filaAler = 2.9;
     ALERGENOS.forEach(function(a, i){
       var fila = i % 7, lado = (i < 7) ? 0 : 1;
-      var ax = M + 3 + lado * colAler, ay = y + 4 + fila * filaAler;
+      var ax = M + 3 + lado * colAler, ay = y + 3.8 + fila * filaAler;
       var si = marcados.indexOf(a.id) >= 0;
       if (si){
         d.setFillColor(193, 59, 70);
@@ -3586,7 +3599,7 @@
         d.roundedRect(M + anchoAler + 4, y, 44, altoAler, 1.2, 1.2);
       }
     }
-    y += altoAler + 7;
+    y += altoAler + 6;
     }
 
     /* --- firmas --- */
@@ -3606,6 +3619,33 @@
       if (f[2]) d.text(f[2], xf + anchoF/2, y + 8.5, { align: "center" });
       xf += anchoF + 8;
     });
+
+    /* --- continuación, solo para las recetas de más de veinte ingredientes ---
+       Son once de mil cuarenta y seis, todas menús de evento y brunch (una
+       llega a 47 líneas). La hoja de la ficha no cambia nunca: lo que sobra
+       pasa a hojas iguales entre sí con el resto de los renglones, para que la
+       ficha siga sirviendo sola sin perder ningún ingrediente. */
+    if (r.i.length > FILAS_PDF){
+      var restan = r.i.length - FILAS_PDF, desde = FILAS_PDF, hoja = 2;
+      var POR_HOJA = 38;
+      while (restan > 0){
+        d.addPage();
+        texto("Fichas técnicas de cocina y bar", M, 14.5, 10, "bold");
+        texto("CLUB LAGOS DE CAUJARAL", M, 18.5, 7, "normal", gris);
+        d.setFont("helvetica", "normal"); d.setFontSize(7);
+        d.setTextColor(gris[0], gris[1], gris[2]);
+        d.text("hoja " + hoja, 210 - M, 14.5, { align: "right" });
+        d.setDrawColor(linea[0], linea[1], linea[2]);
+        d.line(M, 22, 210 - M, 22);
+        d.setFillColor(col[0], col[1], col[2]);
+        d.rect(M, 26, ANCHO, 1.2, "F");
+        texto(nombre + "  ·  viene de la hoja " + (hoja - 1), M, 33, 11, "bold");
+        var yc = encabezadoTabla(36);
+        var cuantas = Math.min(restan, POR_HOJA);
+        dibujarFilas(yc, desde, cuantas);
+        desde += cuantas; restan -= cuantas; hoja++;
+      }
+    }
 
     return d;
   }
