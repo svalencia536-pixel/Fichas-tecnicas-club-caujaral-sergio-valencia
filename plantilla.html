@@ -3635,7 +3635,11 @@
         d.setDrawColor(si ? 193 : 150, si ? 59 : 150, si ? 70 : 150);
         d.setLineWidth(si ? .3 : .2);
         d.circle(xIco + 2.1, ay - .8, 2.5);
-        try { d.addImage(png, "PNG", xIco + .35, ay - 2.55, 3.5, 3.5); } catch(e){}
+        /* El alias (último argumento) hace que jsPDF guarde cada dibujo UNA
+           vez y lo reutilice. Sin él, una impresión por lotes de 44 fichas
+           llevaría 44 copias de los catorce iconos y pesaría una barbaridad. */
+        try { d.addImage(png, "PNG", xIco + .35, ay - 2.55, 3.5, 3.5,
+                         "al_" + a.id + (si ? "_r" : "_g")); } catch(e){}
       }
       texto(a.et, xIco + 5.4, ay, 6.5, si ? "bold" : "normal", si ? tinta : gris);
     });
