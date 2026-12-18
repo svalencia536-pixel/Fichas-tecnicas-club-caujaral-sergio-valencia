@@ -206,6 +206,20 @@ try {
     return $v
   }
 
+  # Lee el COMENTARIO de una celda (la notita amarilla de Excel), no su valor.
+  # Excel guarda el texto con el autor delante ("Sergio Valencia:"); eso sobra en
+  # la ficha, que no es un hilo de conversacion sino una justificacion tecnica.
+  function NotaCelda($ws, $mapa, [string]$campo, [int]$fila) {
+    if (-not $mapa.ContainsKey($campo)) { return "" }
+    $cm = $ws.Cells[$fila, $mapa[$campo]].Comment
+    if ($null -eq $cm) { return "" }
+    $t = $cm.Text
+    if ($null -eq $t) { return "" }
+    $t = $t -replace '^\s*[^:\r\n]{1,40}:\s*', ''
+    $t = $t -replace '\r', ''
+    return $t.Trim()
+  }
+
   # Lee el gramaje que viene escrito en el propio nombre del articulo.
   # Regla de Sergio para licores (grupos 2-12 / 2-13 / 2-14): la cantidad parametrizada
   # es la fraccion de botella, asi que cantidad x los ML del nombre da los ML servidos.
@@ -354,10 +368,18 @@ try {
       # alergenos marcados en esta fila, en el orden de la lista
       # Se guardan los IDENTIFICADORES, no las etiquetas: la plantilla pone el
       # nombre con sus acentos, que aqui no se pueden escribir.
+      # Junto a la marca va el POR QUE: el comentario que la celda lleva en Excel,
+      # con el ingrediente culpable y, si viene de una subreceta, donde aparece.
+      # Sin eso la ficha solo afirma; con eso se puede defender ante un socio.
       $ale = New-Object System.Collections.ArrayList
+      $notas = New-Object System.Collections.ArrayList
       foreach ($a in $ALERGENOS) {
         if (-not $mapa.ContainsKey("al_" + $a.id)) { continue }
-        if (EstaMarcada (Celda $ws $mapa ("al_" + $a.id) $r)) { [void]$ale.Add($a.id) }
+        if (EstaMarcada (Celda $ws $mapa ("al_" + $a.id) $r)) {
+          [void]$ale.Add($a.id)
+          $nota = NotaCelda $ws $mapa ("al_" + $a.id) $r
+          if ($nota -ne "") { [void]$notas.Add($a.id + "|=|" + $nota) }
+        }
       }
       # Tres estados, y los tres importan. Que las COLUMNAS existan no dice nada:
       # lo que cuenta es que alguien marcara algo en ESTA fila. Sin ninguna marca
@@ -365,6 +387,13 @@ try {
       # alergenos, decir "ninguno" sin haber mirado es lo peor que puede pasar.
       $ningunoMarcado = $mapa.ContainsKey("al_ninguno") -and (EstaMarcada (Celda $ws $mapa "al_ninguno" $r))
       $aleTxt = if ($ale.Count -gt 0) { ($ale -join "|") } elseif ($ningunoMarcado) { "-" } else { "" }
+      # La columna SIN ALERGENOS tambien lleva comentario, y ahi esta lo mas delicado:
+      # por que NO se marco, o que etiqueta falta por revisar. Se guarda como "ninguno".
+      if ($mapa.ContainsKey("al_ninguno")) {
+        $notaN = NotaCelda $ws $mapa "al_ninguno" $r
+        if ($notaN -ne "") { [void]$notas.Add("ninguno|=|" + $notaN) }
+      }
+      $notaTxt = ($notas -join "|@|")
 
       # si el VLOOKUP no dio codigo, se busca la receta por su nombre
       if ($cod -eq "" -or $cod -like "*N/A*") {
@@ -390,6 +419,7 @@ try {
           if ($prev.men -eq "") { $prev.men = Celda $ws $mapa "men"  $r }
           if ($prev.foto -eq "") { $prev.foto = Celda $ws $mapa "foto" $r }
           if ($prev.ale -eq "")  { $prev.ale  = $aleTxt }
+          if ($prev.ane -eq "")  { $prev.ane  = $notaTxt }
           if ($prev.el -eq "")  { $prev.el  = Celda $ws $mapa "el"   $r }
           if ($prev.ap -eq "")  { $prev.ap  = Celda $ws $mapa "ap"   $r }
           if ($prev.pa -eq "")  { $prev.pa  = Celda $ws $mapa "pa"   $r }
@@ -406,6 +436,7 @@ try {
         men   = Celda $ws $mapa "men"  $r
         foto  = Celda $ws $mapa "foto" $r
         ale   = $aleTxt
+        ane   = $notaTxt
         el    = Celda $ws $mapa "el"   $r
         ap    = Celda $ws $mapa "ap"   $r
         pa    = Celda $ws $mapa "pa"   $r
