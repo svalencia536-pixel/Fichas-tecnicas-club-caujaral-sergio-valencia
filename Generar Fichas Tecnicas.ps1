@@ -553,7 +553,20 @@ try {
   $cacheFoto = @{}
   $pesoFotos = 0
 
-  function FotoDataUri([string]$nombre) {
+  function FotoDataUri([string]$nombre, [string]$codigo) {
+    # Camino facil, y el que de verdad se usa: la foto se llama como el CODIGO de la
+    # receta (FA1024.jpg) y basta con dejarla en la carpeta Fotos. No hay que escribir
+    # nada en el Excel ni avisarle a nadie. Pedirle a un chef que teclee el nombre del
+    # archivo en una celda es pedirle que se equivoque.
+    if ([string]::IsNullOrWhiteSpace($nombre) -and -not [string]::IsNullOrWhiteSpace($codigo)) {
+      $cod2 = $codigo.Trim()
+      if ($cacheFoto.ContainsKey("cod:" + $cod2)) { return $cacheFoto["cod:" + $cod2] }
+      foreach ($ext in @(".jpg",".jpeg",".png",".webp",".JPG",".PNG")) {
+        $cc = Join-Path $dirFotos ($cod2 + $ext)
+        if (Test-Path -LiteralPath $cc) { $nombre = $cod2 + $ext; break }
+      }
+      if ([string]::IsNullOrWhiteSpace($nombre)) { $cacheFoto["cod:" + $cod2] = ""; return "" }
+    }
     if ([string]::IsNullOrWhiteSpace($nombre)) { return "" }
     $nombre = $nombre.Trim()
     if ($cacheFoto.ContainsKey($nombre)) { return $cacheFoto[$nombre] }
@@ -636,7 +649,9 @@ try {
     [void]$sb.Append('","mn":"'); [void]$sb.Append((Esc $(if($b){$b.men}else{""})))
     # alergenos marcados, separados por "|" — vacio si la receta no tiene ninguno
     [void]$sb.Append('","al":"'); [void]$sb.Append((Esc $(if($b){$b.ale}else{""})))
-    [void]$sb.Append('","fo":"'); [void]$sb.Append($(if($b){ FotoDataUri $b.foto }else{""}))
+    # el POR QUE de cada marca, tal como quedo escrito en el comentario de la celda
+    [void]$sb.Append('","an":"'); [void]$sb.Append((Esc $(if($b){$b.ane}else{""})))
+    [void]$sb.Append('","fo":"'); [void]$sb.Append($(if($b){ FotoDataUri $b.foto $cod }else{ FotoDataUri "" $cod }))
     [void]$sb.Append('","el":"'); [void]$sb.Append((Esc $(if($b){$b.el}else{""})))
     [void]$sb.Append('","ap":"'); [void]$sb.Append((Esc $(if($b){$b.ap}else{""})))
     [void]$sb.Append('","pa":"'); [void]$sb.Append((Esc $(if($b){$b.pa}else{""})))

@@ -477,6 +477,33 @@
   .aler.si .disco{border-color:#C13B46;color:#C13B46;background:#fff}
   .aler.si .ico{stroke-width:1.7}
   .aler.si .nom{color:var(--texto,#252423);font-weight:600}
+  /* Los que tienen justificación se abren. La señal es discreta a propósito:
+     en la cocina lo que importa es ver la marca de un vistazo; el por qué se
+     busca solo cuando alguien pregunta. El área de toque es la fila entera,
+     que es lo único que se acierta con el dedo mojado. */
+  .aler.conpor{cursor:pointer;position:relative}
+  .aler.conpor:hover{background:#F6E2EC}
+  .aler .porque{
+    flex:0 0 auto;margin-left:auto;width:16px;height:16px;border-radius:50%;
+    border:1px solid var(--line-fuerte,#8A8886);color:var(--texto-tenue,#8A8886);
+    display:flex;align-items:center;justify-content:center;
+    font-size:10px;font-weight:700;line-height:1;
+  }
+  .aler.si .porque{border-color:#C13B46;color:#C13B46}
+  .aler.abierto .porque{background:#C13B46;border-color:#C13B46;color:#fff}
+  .porDetalle{
+    grid-column:1/-1;margin:2px 0 6px;padding:10px 12px;
+    background:#FBE9F2;border-left:3px solid #C13B46;border-radius:0 6px 6px 0;
+    font-size:12.5px;line-height:1.55;color:var(--texto,#252423);white-space:pre-line;
+  }
+  .porDetalle b{color:#C13B46}
+  /* El comentario de la columna SIN ALÉRGENOS: ahí está lo que falta por
+     confirmar, así que va visible, no escondido tras un toque. */
+  .notaAler{
+    margin-top:8px;padding:9px 12px;background:var(--surface-2,#F5F5F3);
+    border-left:3px solid var(--line-fuerte,#8A8886);border-radius:0 6px 6px 0;
+    font-size:12px;line-height:1.5;color:var(--texto-tenue,#605E5C);white-space:pre-line;
+  }
   @media (max-width:520px){ .alergenos{grid-template-columns:1fr} }
   tfoot td{
     padding:11px 14px;border-top:1px solid var(--line);font-size:13px;
@@ -2116,10 +2143,26 @@
             dejan a la vista a propósito: si un socio pregunta «¿esto lleva maní?», la respuesta
             está ahí y no toca ir a buscarla a otro lado.
           </p>
+          <p>
+            Los marcados que tienen un <b>?</b> al lado se pueden tocar: se abre el motivo, con
+            el ingrediente que lo aporta y, si viene de una subreceta, en cuál sale. Es lo que
+            hay que leer antes de responderle a un socio: una cosa es «lleva gluten» y otra
+            «lleva gluten por la harina de trigo del bisque».
+          </p>
           <p class="guia-ojo">
             Si la ficha dice <b>«todavía no tiene la revisión de alérgenos»</b>, eso no quiere
             decir que no tenga: quiere decir que nadie la ha revisado. <b>No le respondas a un
             socio con esa ficha</b> — pregúntale al chef.
+          </p>
+        </li>
+
+        <li>
+          <h3>La foto del plato</h3>
+          <p>
+            Para que una receta muestre su montaje, guarda la imagen en la carpeta
+            <b>Fichas Tecnicas\Fotos</b> con el <b>código de la receta</b> como nombre:
+            <b>FA1003.jpg</b>. Nada más. No hay que escribir el nombre en el Excel ni avisar:
+            en la siguiente actualización aparece sola, en la pantalla y en la ficha impresa.
           </p>
         </li>
 
@@ -2791,6 +2834,20 @@
   function revisadaDeAlergenos(r){
     return !!(r && r.al);           // "-" también cuenta como revisada
   }
+  /* El POR QUÉ de cada marca: lo escribió quien revisó, en el comentario de la
+     celda de Excel, y dice qué ingrediente lo aporta (y en qué subreceta sale,
+     que es lo que nadie adivina mirando la lista). Llega como
+     "gluten|=|texto|@|lacteos|=|texto"; la clave "ninguno" es el comentario de
+     la columna SIN ALÉRGENOS, donde suele estar lo que falta por confirmar. */
+  function motivosDe(r){
+    var out = {};
+    if (!r || !r.an) return out;
+    String(r.an).split("|@|").forEach(function(par){
+      var i = par.indexOf("|=|");
+      if (i > 0) out[par.slice(0, i)] = par.slice(i + 3);
+    });
+    return out;
+  }
   /* ¿El libro ya tiene las columnas? Basta con que UNA receta las traiga: el
      generador llena el campo en todas en cuanto la hoja BASE las tenga. */
   var HAY_ALERGENOS = (function(){
@@ -3052,8 +3109,12 @@
         html += '<img src="' + esc(r.fo) + '" alt="Montaje de ' + esc(r.n) + '">';
         html += '<figcaption>Así se monta</figcaption>';
       } else {
+        /* La instrucción tiene que estar donde se nota que falta, y tiene que
+           caber en una frase: si hay que abrir un manual para subir una foto,
+           no se sube ninguna. Por eso se dice el nombre exacto del archivo. */
         html += '<div class="foto-vacia"><span>Sin foto</span>' +
-                '<small>Se carga desde la columna FOTO de la hoja BASE</small></div>';
+                '<small>Guarda la imagen como <b>' + esc(r.c) + '.jpg</b> en la carpeta ' +
+                '<b>Fichas Tecnicas\\Fotos</b> y aparece sola. No hay que escribir nada en el Excel.</small></div>';
       }
       html += '</figure>';
     }
@@ -3265,15 +3326,25 @@
       html += '<div class="falta">Esta receta todavía no tiene la revisión de alérgenos. ' +
               'Se marcan en la hoja <b>BASE</b> del libro, una columna por alérgeno.</div>';
     } else {
+      var motivos = motivosDe(r);
       html += '<div class="alergenos">';
       ALERGENOS.forEach(function(a){
         var si = marcados.indexOf(a.id) >= 0;
-        html += '<div class="aler' + (si ? ' si' : '') + '">' +
+        var por = motivos[a.id] || "";
+        /* El que está marcado y tiene motivo se puede abrir: dentro está el
+           ingrediente culpable. Es la diferencia entre "lleva gluten" y
+           "lleva gluten por la harina de trigo del bisque". */
+        html += '<div class="aler' + (si ? ' si' : '') + (por ? ' conpor' : '') + '"' +
+                (por ? ' data-por="' + esc(por) + '" title="Toca para ver por qué"' : '') + '>' +
                 '<span class="caja">' + (si ? '&#10003;' : '') + '</span>' +
                 '<span class="disco">' + iconoAlergeno(a) + '</span>' +
-                '<span class="nom">' + esc(a.et) + '</span></div>';
+                '<span class="nom">' + esc(a.et) + '</span>' +
+                (por ? '<span class="porque">?</span>' : '') + '</div>';
       });
       html += '</div>';
+      if (motivos.ninguno){
+        html += '<div class="notaAler">' + esc(motivos.ninguno) + '</div>';
+      }
       html += '<p class="nota">' + (marcados.length
         ? 'Lo marcado es lo que <b>contiene</b> esta preparación, según el libro de recetas.'
         : 'Ningún alérgeno declarado para esta preparación.') +
@@ -3883,6 +3954,37 @@
       var k = estado.desdeArticulo;
       cambiarModo("articulo", true);
       abrirArticulo(k);
+    });
+
+    /* Tocar un alérgeno muestra por qué aplica. Se abre uno a la vez y el
+       detalle se inserta justo después de su fila, no en un globo flotante:
+       en la rejilla de cinco columnas un globo tapa a los vecinos, y aquí el
+       texto puede ser largo (lleva el ingrediente y a veces la subreceta). */
+    Array.prototype.forEach.call(elFicha.querySelectorAll(".aler.conpor"), function(b){
+      b.addEventListener("click", function(){
+        var caja = b.parentNode;
+        var ya = caja.querySelector(".porDetalle");
+        var eraEste = b.classList.contains("abierto");
+        if (ya) ya.parentNode.removeChild(ya);
+        Array.prototype.forEach.call(caja.querySelectorAll(".aler"), function(o){
+          o.classList.remove("abierto");
+        });
+        if (eraEste) return;
+        b.classList.add("abierto");
+        var det = document.createElement("div");
+        det.className = "porDetalle";
+        var nom = b.querySelector(".nom");
+        det.innerHTML = '<b>' + esc(nom ? nom.textContent : "") + '</b> — ' +
+                        esc(b.getAttribute("data-por"));
+        /* después de la última celda de la MISMA fila de la rejilla, para que
+           el detalle no parta la fila por la mitad */
+        var hijos = Array.prototype.slice.call(caja.children);
+        var i = hijos.indexOf(b);
+        var cols = Math.max(1, Math.round(caja.offsetWidth / Math.max(1, b.offsetWidth)));
+        var fin = Math.min(hijos.length - 1, Math.floor(i / cols) * cols + cols - 1);
+        if (hijos[fin].nextSibling) caja.insertBefore(det, hijos[fin].nextSibling);
+        else caja.appendChild(det);
+      });
     });
 
     // el código de una receta dentro del listado de usos abre su ficha
