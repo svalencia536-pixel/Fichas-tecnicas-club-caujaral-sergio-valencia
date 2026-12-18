@@ -2226,7 +2226,7 @@
 
   // Filas fijas de la ficha impresa. 16 cubren el 97,5 % de las recetas;
   // las que se pasan (buffets y eventos) siguen en otra página igual de alta.
-  var FILAS_FICHA = 20;   /* el mismo número que la ficha impresa: Sergio quiere que la hoja y la pantalla se vean igual */
+  var FILAS_FICHA = 16;   /* el mismo número que la ficha impresa: la hoja y la pantalla se ven igual */
 
   // Los gramos vienen ya resueltos por línea desde el generador (quinto elemento),
   // que aplica la conversión de KL y LT y, para los artículos en UND, la equivalencia
@@ -3402,15 +3402,21 @@
            pedía 40 renglones.
        Ahora todo es de alto fijo y las cuentas cuadran así, en milímetros:
          12 (margen) + cabecera y título hasta 60 + 6 de encabezado de tabla
-         + 20 x 5,6 de filas + 12 de notas + 32 método + 16 utensilios
+         + 16 x 6,8 de filas + 12 de notas + 34 método + 17 utensilios
          + 19 alérgenos + 9 firmas = 278, dentro de los 285 de la hoja A4.
        Los alérgenos pasaron de dos columnas de siete a cinco de tres, lo que
        ahorró 6 mm de alto; ese espacio se le dio al método de preparación,
        que es donde hacía falta.
        Si algún día se toca una de estas alturas, hay que rehacer la suma. */
-    var FILAS_PDF = 20;      // renglones de producto, siempre los mismos
-    var ALTO_FILA = 5.6;
-    var H_MET = 30, H_UT = 14, H_AL = 17;
+    /* Dieciséis renglones y no veinte, porque los datos del propio libro lo
+       piden: la mitad de las recetas tienen 5 ingredientes o menos y el 95 %
+       no pasa de 12. Entre 16 y 20 solo hay 8 recetas de 1.050, así que
+       cuatro renglones más habrían ido en blanco en casi todas las fichas.
+       Ese espacio se reparte en renglones más altos —se leen mejor sobre una
+       mesa de cocina— y en un método de preparación más largo. */
+    var FILAS_PDF = 16;      // renglones de producto, siempre los mismos
+    var ALTO_FILA = 6.8;
+    var H_MET = 32, H_UT = 15, H_AL = 17;
     var col = COLOR_GRUPO[r.g] || COLOR_GRUPO.OT;
     var gris = [110,108,106], tinta = [37,36,35], linea = [208,208,208];
     var et = GRUPOS.filter(function(g){ return g.id === r.g; })[0];
@@ -3572,7 +3578,7 @@
       var met = d.splitTextToSize(r.mp, ANCHO - 6);
       d.setFont("helvetica", "normal"); d.setFontSize(8);
       d.setTextColor(tinta[0], tinta[1], tinta[2]);
-      d.text(met.slice(0, 8), M + 3, y + 4.6);
+      d.text(met.slice(0, 9), M + 3, y + 4.6);
     } else {
       texto("Todavía no tiene método cargado.", M + 3, y + 4.6, 8, "normal", gris);
     }
